@@ -336,7 +336,7 @@ def test_cli_dashboard_without_the_extra(
     assert result.exit_code == ExitCode.ERROR
     assert result.stderr == (
         "Error: keepout dashboard needs the dashboard extra: pip install "
-        '"keepout[cli,dashboard] @ git+https://github.com/Kyrtap1309/keepout"\n'
+        '"keepout-ca[cli,dashboard]"\n'
     )
     assert fake_run.calls == []
 

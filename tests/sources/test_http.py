@@ -3,11 +3,11 @@ import http.client
 import io
 import urllib.error
 from collections.abc import Callable
-from importlib.metadata import version
 
 import pytest
 from web_builders import BrokenBody, FakeUrlopen, Reply
 
+import keepout
 from keepout.errors import AuthError, HttpStatusError, SourceUnavailable
 from keepout.sources import _http
 
@@ -16,7 +16,7 @@ URL = "https://example.invalid/x"
 
 def test_the_user_agent_names_keepout_its_version_and_home_page() -> None:
     assert (
-        f"keepout/{version('keepout')} (+https://github.com/Kyrtap1309/keepout)"
+        f"keepout/{keepout.__version__} (+https://github.com/Kyrtap1309/keepout)"
     ) == _http.USER_AGENT
 
 
@@ -202,6 +202,20 @@ def test_retrying_raises_the_last_failure_when_attempts_run_out() -> None:
     with pytest.raises(SourceUnavailable, match="second"):
         _http.retrying(attempt, delays=(1.0,), sleep=waits.append)
     assert waits == [1.0]
+
+
+def test_a_refused_download_closes_the_answer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The error raised keeps urllib's error, and so its answer, alive.
+    answer = io.BytesIO(b"Not Found")
+    refusal = urllib.error.HTTPError(
+        URL, 404, "Not Found", email.message.Message(), answer
+    )
+    FakeUrlopen(monkeypatch, refusal)
+    with pytest.raises(HttpStatusError):
+        _http.http_download(URL)
+    assert answer.closed
 
 
 def _refused(status: int, retry_after: str) -> urllib.error.HTTPError:

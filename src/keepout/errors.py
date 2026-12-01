@@ -297,7 +297,7 @@ class ManeuverError(KeepoutError):
 
 
 class StoreError(KeepoutError):
-    """A conjunction store (``keepout[store]``) cannot be opened or does not
+    """A conjunction store (``keepout-ca[store]``) cannot be opened or does not
     hold what was asked: no file, a file of another keepout version, or
     stored data that contradicts itself.
 

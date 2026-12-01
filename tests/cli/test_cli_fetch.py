@@ -408,8 +408,9 @@ def test_the_cache_variable_is_checked_and_shown_in_the_help(tmp_path: Path) -> 
     env = {"KEEPOUT_CACHE_DIR": str(file), "COLUMNS": "500"}
     result = keepout("fetch", "cara", env=env)
     assert result.exit_code == ExitCode.USAGE
+    # The variable is named; the reason after it is Click's wording.
     assert (
         "Invalid value for '--cache-dir' (env var: 'KEEPOUT_CACHE_DIR'): "
-        f"Directory '{file}' is a file."
-    ) in usage_error(result)
+        in usage_error(result)
+    )
     assert "KEEPOUT_CACHE_DIR" in keepout("fetch", "cara", "--help").stdout

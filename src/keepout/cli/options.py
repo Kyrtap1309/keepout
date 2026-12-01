@@ -27,6 +27,7 @@ __all__ = [
     "SettingsFile",
     "SourceOption",
     "Workers",
+    "at_least_one",
     "dubious_years_ignored",
     "operator_settings",
     "parse_time",
@@ -69,13 +70,27 @@ CacheDir: TypeAlias = Annotated[
 """``--cache-dir``: the cache root, also read from ``$KEEPOUT_CACHE_DIR``,
 which ``--help`` shows."""
 
+
+def at_least_one(value: int | None) -> int | None:
+    """An option's count, checked to be at least 1 (``None`` passes).
+
+    Raises
+    ------
+    typer.BadParameter
+        If it is not: a usage error.
+    """
+    if value is not None and value < 1:
+        raise typer.BadParameter(f"must be at least 1, got {value}")
+    return value
+
+
 Workers: TypeAlias = Annotated[
     int | None,
     typer.Option(
         "--workers",
-        min=1,
+        callback=at_least_one,
         metavar="N",
-        help="Processes to use (default: one per CPU, at most 4).",
+        help="Processes to use, at least 1 (default: one per CPU, at most 4).",
     ),
 ]
 """``--workers``: processes to compute in (``None``: the library's default,

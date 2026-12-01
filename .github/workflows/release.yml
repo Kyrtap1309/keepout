@@ -1,8 +1,8 @@
 name: Release
 
-# A tag vX.Y.Z on a commit of main: the sdist and wheel, and a GitHub
-# Release with the changelog's section for X.Y.Z as its notes
-# (CONTRIBUTING.md, Releasing). keepout is not published to PyPI.
+# A tag vX.Y.Z on a commit of main: the sdist and wheel, a GitHub Release
+# with the changelog's section for X.Y.Z as its notes, and the same files
+# published to PyPI as keepout-ca (CONTRIBUTING.md, Releasing).
 
 on:
   push:
@@ -34,6 +34,11 @@ jobs:
             exit 1
           fi
       - run: uv build
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
       - name: Notes from the changelog
         env:
           TAG: ${{ github.ref_name }}
@@ -45,3 +50,21 @@ jobs:
         run: >-
           gh release create "$TAG" dist/*
           --verify-tag --title "keepout ${TAG#v}" --notes-file "$RUNNER_TEMP/notes.md"
+
+  pypi:
+    # Trusted publishing: PyPI trusts this workflow in the pypi environment
+    # (set up once on PyPI, CONTRIBUTING.md), no token is stored.
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: pypi
+      url: https://pypi.org/project/keepout-ca/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3

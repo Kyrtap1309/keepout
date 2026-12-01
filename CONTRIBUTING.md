@@ -81,8 +81,16 @@ deprecation policy. Every change goes into the
    the bottom, and set `version` in `pyproject.toml` (then `uv lock`).
 2. Merge to `main`, then tag and push: `git tag -a vX.Y.Z -m "keepout X.Y.Z"`
    and `git push origin vX.Y.Z`. The release workflow checks the tag
-   against the version, builds the sdist and wheel and creates the GitHub
-   Release with the changelog section as its notes.
+   against the version, builds the sdist and wheel, creates the GitHub
+   Release with the changelog section as its notes and publishes the same
+   files to PyPI as [`keepout-ca`](https://pypi.org/project/keepout-ca/).
+
+PyPI trusts the release workflow, so no token is stored. Set this up once,
+before the first release to PyPI: on PyPI, add a (pending) trusted publisher
+for `keepout-ca` with owner `Kyrtap1309`, repository `keepout`, workflow
+`release.yml` and environment `pypi`; on GitHub, create the `pypi`
+environment (Settings, Environments) and allow deployments from tags `v*`
+only, so that no other branch or tag can publish.
 
 ## Test data
 

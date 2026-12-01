@@ -13,7 +13,7 @@ from keepout import errors
 def test_version_matches_distribution_metadata() -> None:
     from importlib.metadata import version
 
-    assert keepout.__version__ == version("keepout")
+    assert keepout.__version__ == version("keepout-ca")
 
 
 def test_core_api_is_importable_from_the_package() -> None:
@@ -107,7 +107,7 @@ def test_importing_reads_no_metadata() -> None:
     code = (
         "import sys, keepout; print('importlib.metadata' in sys.modules); "
         "print(keepout.__version__ == __import__('importlib.metadata').metadata"
-        ".version('keepout'), '__version__' in dir(keepout))"
+        ".version('keepout-ca'), '__version__' in dir(keepout))"
     )
     loaded = subprocess.run(  # noqa: S603 (this interpreter, fixed code)
         [sys.executable, "-c", code], capture_output=True, text=True, check=True

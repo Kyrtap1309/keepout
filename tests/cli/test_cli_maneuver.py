@@ -747,7 +747,7 @@ def test_help_gives_the_exit_status_and_the_library_defaults() -> None:
         ("--burn-before", "-1", "must be a positive number, got -1.0"),
         ("--burn-before", "nan", "must be a positive number, got nan"),
         ("--hbr", "0", "must be a positive number, got 0.0"),
-        ("--workers", "0", "0 is not in the range x>=1."),
+        ("--workers", "0", "must be at least 1, got 0"),
     ],
 )
 def test_bad_options_are_usage_errors(
