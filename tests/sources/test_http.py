@@ -16,7 +16,7 @@ URL = "https://example.invalid/x"
 
 def test_the_user_agent_names_keepout_its_version_and_home_page() -> None:
     assert (
-        f"keepout/{version('keepout')} (+https://github.com/Kyrtap1309/keepout)"
+        f"keepout/{version('keepout-ca')} (+https://github.com/Kyrtap1309/keepout)"
     ) == _http.USER_AGENT
 
 

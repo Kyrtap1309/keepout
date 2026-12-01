@@ -69,8 +69,8 @@
     `keepout store upgrade --store FILE` ([Upgrading](store.md#upgrading)).
 
 **`--store needs the store extra`**, **`keepout validate needs the validation extra`**
-:   Install the extra the message names, `keepout[cli,store]` or
-    `keepout[cli,validation]`; the message gives the `pip` command. In a
+:   Install the extra the message names, `keepout-ca[cli,store]` or
+    `keepout-ca[cli,validation]`; the message gives the `pip` command. In a
     clone: `uv sync --extra cli --extra store` (or `--extra validation`).
     See [Install](index.md#install).
 

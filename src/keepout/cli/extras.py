@@ -9,14 +9,14 @@ from typing import Final
 
 __all__ = ["install_hint", "missing_extra"]
 
-_REQUIREMENT: Final = "git+https://github.com/Kyrtap1309/keepout"
-"""Where keepout is installed from."""
+_DISTRIBUTION: Final = "keepout-ca"
+"""keepout's name on PyPI (another project holds ``keepout``)."""
 
 
 def install_hint(*extras: str) -> str:
     """The command that installs keepout with ``extras``:
-    ``pip install "keepout[cli,store] @ git+https://..."``."""
-    return f'pip install "keepout[{",".join(extras)}] @ {_REQUIREMENT}"'
+    ``pip install "keepout-ca[cli,store]"``."""
+    return f'pip install "{_DISTRIBUTION}[{",".join(extras)}]"'
 
 
 def missing_extra(exc: ModuleNotFoundError, modules: Collection[str]) -> bool:

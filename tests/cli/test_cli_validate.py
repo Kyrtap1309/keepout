@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 from builders import case_with_reference
-from cli_builders import keepout
+from cli_builders import keepout, usage_error
 from inline_snapshot import snapshot
 
 from keepout.cli.output import ExitCode
@@ -169,7 +169,8 @@ def test_validate_workers_and_cache(
 def test_validate_needs_a_worker() -> None:
     result = keepout("validate", "--workers", "0")
     assert result.exit_code == ExitCode.USAGE
-    assert "0 is not in the range x>=1" in result.stderr
+    # The reason is Click's wording, which changes between its versions.
+    assert "Invalid value for '--workers'" in usage_error(result)
 
 
 @pytest.mark.parametrize("module", ["openpyxl", "xlrd"])
@@ -198,4 +199,4 @@ def test_validate_reraises_another_missing_module(
 
 
 def test_the_validation_hint_names_the_extra() -> None:
-    assert 'pip install "keepout[cli,validation] @ git+' in VALIDATION_HINT
+    assert 'pip install "keepout-ca[cli,validation]"' in VALIDATION_HINT

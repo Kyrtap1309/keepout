@@ -10,8 +10,8 @@ The command line uses it with `--store FILE` (see
 
 It needs the `store` extra ([Install](index.md#install)), which adds
 [SQLAlchemy](https://www.sqlalchemy.org/) and
-[Alembic](https://alembic.sqlalchemy.org/); `keepout[store]` alone is
-enough to use the store from Python, `keepout[cli,store]` adds the
+[Alembic](https://alembic.sqlalchemy.org/); `keepout-ca[store]` alone is
+enough to use the store from Python, `keepout-ca[cli,store]` adds the
 command. `import keepout` loads neither, and neither does
 `keepout --help`. Without the extra, a command given `--store` prints the
 line to install it and exits with status 1.

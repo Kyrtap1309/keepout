@@ -9,6 +9,14 @@ and how a name is deprecated before it goes, is in [Stability](stability.md).
 
 ## [Unreleased]
 
+### Changed
+
+- keepout is published to PyPI as `keepout-ca` (another project holds
+  `keepout`): `pip install "keepout-ca[cli,store]"`. The package and the
+  command are still `keepout`; the install hints name the new
+  distribution.
+- Python 3.14 is supported and tested.
+
 ## [1.0.0] - 2026-11-27
 
 The first release. Everything is new in it; the development versions before

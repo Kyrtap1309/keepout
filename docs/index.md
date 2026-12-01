@@ -39,11 +39,12 @@ collision-avoidance manoeuvre planning.
 
 ## Install
 
-keepout needs Python 3.11 or later. It is not on PyPI (another project
-holds the name), so install it from GitHub:
+keepout needs Python 3.11 or later. It is on PyPI as `keepout-ca`
+(another project holds `keepout`); it installs the `keepout` package and
+command:
 
 ```bash
-pip install "keepout[cli,store] @ git+https://github.com/Kyrtap1309/keepout"
+pip install "keepout-ca[cli,store]"
 ```
 
 The extras add optional parts; without them you get the library only:
@@ -55,7 +56,7 @@ The extras add optional parts; without them you get the library only:
 | `dashboard` | Streamlit and Plotly, and the `store` extra | the [dashboard](dashboard.md): `keepout dashboard` |
 | `validation` | openpyxl and xlrd | `keepout validate` and the [validation report](validation.md): reading CARA's spreadsheets |
 
-Give several extras as `keepout[cli,store]`. The examples on these pages
+Give several extras as `keepout-ca[cli,store]`. The examples on these pages
 read files committed to the repository: a sample CDM, the example fleet
 and the frozen catalogs. To run them, work inside a clone as in the
 [Quickstart](#quickstart), with the extras you need (`uv sync
@@ -244,7 +245,7 @@ Other commands download data and check keepout against CARA:
 - `keepout fetch cdm` lists Space-Track's public CDM summaries.
 - `keepout validate` checks keepout's Pc against CARA's test cases.
 
-The `store` extra (`keepout[store]`) keeps CDMs, events and their Pc in a
+The `store` extra (`keepout-ca[store]`) keeps CDMs, events and their Pc in a
 local SQLite file. `screen` and `assess` use it with `--store`, as do
 `keepout store add` and `keepout maneuver --event ID`. Each event has a
 stable id of 12 hexadecimal characters. `keepout worker` computes queued

@@ -747,7 +747,6 @@ def test_help_gives_the_exit_status_and_the_library_defaults() -> None:
         ("--burn-before", "-1", "must be a positive number, got -1.0"),
         ("--burn-before", "nan", "must be a positive number, got nan"),
         ("--hbr", "0", "must be a positive number, got 0.0"),
-        ("--workers", "0", "0 is not in the range x>=1."),
     ],
 )
 def test_bad_options_are_usage_errors(
@@ -756,6 +755,13 @@ def test_bad_options_are_usage_errors(
     result = keepout("maneuver", crossing(tmp_path), option, value)
     assert result.exit_code == ExitCode.USAGE
     assert f"Invalid value for '{option}': {reason}" in usage_error(result)
+
+
+def test_maneuver_needs_a_worker(tmp_path: Path) -> None:
+    result = keepout("maneuver", crossing(tmp_path), "--workers", "0")
+    assert result.exit_code == ExitCode.USAGE
+    # The reason is Click's wording, which changes between its versions.
+    assert "Invalid value for '--workers'" in usage_error(result)
 
 
 def test_options_that_do_not_go_together_are_a_usage_error_of_the_command(

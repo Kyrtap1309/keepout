@@ -57,11 +57,12 @@ and on an assumed covariance the event stays yellow two days before TCA
 
 ## Install
 
-keepout needs Python 3.11 or later. It is not on PyPI (another project
-holds the name); install it from GitHub:
+keepout needs Python 3.11 or later. It is on PyPI as `keepout-ca`
+(another project holds `keepout`); it installs the `keepout` package and
+command:
 
 ```bash
-pip install "keepout[cli,store] @ git+https://github.com/Kyrtap1309/keepout"
+pip install "keepout-ca[cli,store]"
 ```
 
 The extras (`cli`, `store`, `dashboard`, `validation`) are in

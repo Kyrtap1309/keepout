@@ -117,7 +117,7 @@ if not TYPE_CHECKING:
             # importlib.metadata takes most of the time of import keepout.
             from importlib.metadata import version
 
-            value = version("keepout")
+            value = version("keepout-ca")
             globals()[name] = value
             return value
         module = _LAZY.get(name)

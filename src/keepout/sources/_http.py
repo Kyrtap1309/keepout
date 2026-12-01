@@ -62,7 +62,7 @@ CHUNK_SIZE: Final = 1 << 20
 HOME_PAGE: Final = "https://github.com/Kyrtap1309/keepout"
 """keepout's home page, named in :data:`USER_AGENT`."""
 
-USER_AGENT: Final = f"keepout/{version('keepout')} (+{HOME_PAGE})"
+USER_AGENT: Final = f"keepout/{version('keepout-ca')} (+{HOME_PAGE})"
 """The ``User-Agent`` of every request: keepout, its version and where to
 find it, for servers that ask clients to identify themselves (CelesTrak)."""
 
@@ -159,11 +159,14 @@ def http_stream(url: str, sink: Sink) -> None:
                 while chunk := response.read(CHUNK_SIZE):
                     sink.write(chunk)
         except urllib.error.HTTPError as exc:
-            retry_after = (
-                _retry_after(exc.headers.get("Retry-After"))
-                if exc.code in _RETRY_AFTER_STATUSES
-                else None
-            )
+            # The error is the server's answer, open until closed (Python
+            # 3.14 warns of one left to the garbage collector).
+            with exc:
+                retry_after = (
+                    _retry_after(exc.headers.get("Retry-After"))
+                    if exc.code in _RETRY_AFTER_STATUSES
+                    else None
+                )
             raise HttpStatusError(
                 f"cannot download {url}: {exc}",
                 url=url,

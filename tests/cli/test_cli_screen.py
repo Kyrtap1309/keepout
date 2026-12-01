@@ -238,7 +238,6 @@ def test_screen_reports_a_bad_catalog_file(tmp_path: Path) -> None:
         ("--days", "nan", "must be a positive number, got nan"),
         ("--start", "yesterday", "not an ISO 8601 UTC time: 'yesterday'"),
         ("--start", "2026-13-01", "not an ISO 8601 UTC time: '2026-13-01'"),
-        ("--workers", "0", "0 is not in the range x>=1."),
     ],
 )
 def test_screen_refuses_bad_options(
@@ -251,6 +250,15 @@ def test_screen_refuses_bad_options(
     assert f"Invalid value for '{option}': {reason}" in usage_error(result)
 
 
+def test_screen_needs_a_worker(tmp_path: Path) -> None:
+    args = screen_fixture(tmp_path)
+    args[args.index("--workers") + 1] = "0"
+    result = keepout(*args)
+    assert result.exit_code == ExitCode.USAGE
+    # The reason is Click's wording, which changes between its versions.
+    assert "Invalid value for '--workers'" in usage_error(result)
+
+
 def test_screen_needs_an_existing_fleet_file(tmp_path: Path) -> None:
     args = screen_fixture(tmp_path)
     missing = tmp_path / "missing.toml"
@@ -258,9 +266,10 @@ def test_screen_needs_an_existing_fleet_file(tmp_path: Path) -> None:
     # Wide enough for the path to stay on one line.
     result = keepout(*args, env={"COLUMNS": "500"})
     assert result.exit_code == ExitCode.USAGE
-    assert (
-        f"Invalid value for '--fleet': File '{missing}' does not exist."
-    ) in usage_error(result)
+    # Click's wording around the path changes between its versions.
+    error = usage_error(result)
+    assert "Invalid value for '--fleet'" in error
+    assert f"'{missing}' does not exist." in error
 
 
 def test_screen_takes_a_catalog_file_or_a_source_not_both(tmp_path: Path) -> None:
