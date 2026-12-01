@@ -9,13 +9,24 @@ and how a name is deprecated before it goes, is in [Stability](stability.md).
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-01
+
+### Added
+
+- keepout is on PyPI as `keepout-ca` (another project holds `keepout`):
+  `pip install "keepout-ca[cli,store]"`. The package and the command are
+  still `keepout`; the install hints name the new distribution.
+- Python 3.14 is supported and tested.
+
 ### Changed
 
-- keepout is published to PyPI as `keepout-ca` (another project holds
-  `keepout`): `pip install "keepout-ca[cli,store]"`. The package and the
-  command are still `keepout`; the install hints name the new
-  distribution.
-- Python 3.14 is supported and tested.
+- `--workers 0` is refused with keepout's own message, "must be at least 1,
+  got 0", whatever Click's version.
+
+### Fixed
+
+- A download refused with an HTTP error closes the server's answer instead
+  of leaving it to the garbage collector.
 
 ## [1.0.0] - 2026-11-27
 
@@ -60,5 +71,6 @@ development version is migrated with `keepout store upgrade`
   manoeuvre and re-screen ([case study](case-study-iridium-cosmos.md)), and
   its dashboard (`docker compose --profile iridium up`).
 
-[Unreleased]: https://github.com/Kyrtap1309/keepout/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/Kyrtap1309/keepout/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/Kyrtap1309/keepout/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/Kyrtap1309/keepout/releases/tag/v1.0.0

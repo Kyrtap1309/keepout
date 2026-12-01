@@ -1,6 +1,6 @@
 [project]
 name = "keepout-ca"
-version = "1.0.0"
+version = "1.0.1"
 description = "Spacecraft conjunction assessment: screening, CDM ingest and generation, probability of collision, risk trends, a synthetic operator, a command line and avoidance manoeuvre planning."
 readme = "README.md"
 license = "MIT"
@@ -28,7 +28,6 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/Kyrtap1309/keepout"
 Documentation = "https://kyrtap1309.github.io/keepout/"
 Source = "https://github.com/Kyrtap1309/keepout"
 Changelog = "https://kyrtap1309.github.io/keepout/changelog/"
@@ -211,7 +210,7 @@ dev = [
     "pytest>=9.2.0",
     "pytest-alembic>=0.13.2",
     "pytest-cov>=7.1.0",
-    "pytest-playwright>=0.10.0",
+    "pytest-playwright[base-url]>=0.10.0",
     "pytest-randomly>=5.1.0",
     "pytest-socket>=0.8.1",
     "pytest-timeout>=2.4.0",

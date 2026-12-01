@@ -5,18 +5,16 @@ uses it before it knows that the ``cli`` extra is there.
 """
 
 from collections.abc import Collection
-from typing import Final
+
+from keepout._distribution import DISTRIBUTION
 
 __all__ = ["install_hint", "missing_extra"]
-
-_DISTRIBUTION: Final = "keepout-ca"
-"""keepout's name on PyPI (another project holds ``keepout``)."""
 
 
 def install_hint(*extras: str) -> str:
     """The command that installs keepout with ``extras``:
     ``pip install "keepout-ca[cli,store]"``."""
-    return f'pip install "{_DISTRIBUTION}[{",".join(extras)}]"'
+    return f'pip install "{DISTRIBUTION}[{",".join(extras)}]"'
 
 
 def missing_extra(exc: ModuleNotFoundError, modules: Collection[str]) -> bool:

@@ -169,8 +169,9 @@ def test_validate_workers_and_cache(
 def test_validate_needs_a_worker() -> None:
     result = keepout("validate", "--workers", "0")
     assert result.exit_code == ExitCode.USAGE
-    # The reason is Click's wording, which changes between its versions.
-    assert "Invalid value for '--workers'" in usage_error(result)
+    assert "Invalid value for '--workers': must be at least 1, got 0" in usage_error(
+        result
+    )
 
 
 @pytest.mark.parametrize("module", ["openpyxl", "xlrd"])

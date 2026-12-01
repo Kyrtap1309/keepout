@@ -57,7 +57,6 @@ def test_main_without_the_extra_says_how_to_install_it(
     with pytest.raises(SystemExit) as exit_:
         cli.main()
     assert exit_.value.code == cli.INSTALL_HINT
-    # keepout is keepout-ca on PyPI (another project holds the name).
     assert 'pip install "keepout-ca[cli]"' in cli.INSTALL_HINT
 
 

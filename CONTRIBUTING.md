@@ -89,7 +89,8 @@ PyPI trusts the release workflow, so no token is stored. Set this up once,
 before the first release to PyPI: on PyPI, add a (pending) trusted publisher
 for `keepout-ca` with owner `Kyrtap1309`, repository `keepout`, workflow
 `release.yml` and environment `pypi`; on GitHub, create the `pypi`
-environment (Settings, Environments).
+environment (Settings, Environments) and allow deployments from tags `v*`
+only, so that no other branch or tag can publish.
 
 ## Test data
 

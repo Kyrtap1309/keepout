@@ -18,9 +18,9 @@ import urllib.parse
 import urllib.request
 from collections.abc import Callable, Collection, Generator, Mapping, Sequence
 from http import HTTPStatus
-from importlib.metadata import version
 from typing import Final, Protocol, TypeAlias, TypeVar
 
+import keepout
 from keepout.errors import HttpStatusError, SourceUnavailable
 
 __all__ = [
@@ -62,7 +62,7 @@ CHUNK_SIZE: Final = 1 << 20
 HOME_PAGE: Final = "https://github.com/Kyrtap1309/keepout"
 """keepout's home page, named in :data:`USER_AGENT`."""
 
-USER_AGENT: Final = f"keepout/{version('keepout-ca')} (+{HOME_PAGE})"
+USER_AGENT: Final = f"keepout/{keepout.__version__} (+{HOME_PAGE})"
 """The ``User-Agent`` of every request: keepout, its version and where to
 find it, for servers that ask clients to identify themselves (CelesTrak)."""
 

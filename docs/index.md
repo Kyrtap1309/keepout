@@ -39,9 +39,9 @@ collision-avoidance manoeuvre planning.
 
 ## Install
 
-keepout needs Python 3.11 or later. It is on PyPI as `keepout-ca`
-(another project holds `keepout`); it installs the `keepout` package and
-command:
+keepout needs Python 3.11 or later. It is on PyPI as `keepout-ca`; it
+installs the `keepout` package and command (`pip install keepout` installs
+another project):
 
 ```bash
 pip install "keepout-ca[cli,store]"

@@ -238,6 +238,7 @@ def test_screen_reports_a_bad_catalog_file(tmp_path: Path) -> None:
         ("--days", "nan", "must be a positive number, got nan"),
         ("--start", "yesterday", "not an ISO 8601 UTC time: 'yesterday'"),
         ("--start", "2026-13-01", "not an ISO 8601 UTC time: '2026-13-01'"),
+        ("--workers", "0", "must be at least 1, got 0"),
     ],
 )
 def test_screen_refuses_bad_options(
@@ -248,15 +249,6 @@ def test_screen_refuses_bad_options(
     result = keepout(*args)
     assert result.exit_code == ExitCode.USAGE
     assert f"Invalid value for '{option}': {reason}" in usage_error(result)
-
-
-def test_screen_needs_a_worker(tmp_path: Path) -> None:
-    args = screen_fixture(tmp_path)
-    args[args.index("--workers") + 1] = "0"
-    result = keepout(*args)
-    assert result.exit_code == ExitCode.USAGE
-    # The reason is Click's wording, which changes between its versions.
-    assert "Invalid value for '--workers'" in usage_error(result)
 
 
 def test_screen_needs_an_existing_fleet_file(tmp_path: Path) -> None:
