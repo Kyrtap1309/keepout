@@ -175,17 +175,16 @@ def test_rank_orders_events_by_pc(ranked: study.Ranked) -> None:
     assert pcs[: len(known)] == known
 
 
-@pytest.fixture(scope="module")
-def maneuver(
+@pytest.mark.slow
+def test_maneuver_plans_within_the_grid_and_the_excerpt(
     event: ConjunctionEvent,
     excerpt: tuple[Omm, ...],
     selection: iridium_cosmos_data.Selection,
-) -> study.Maneuver:
-    return study.maneuver(event, excerpt, selection)
-
-
-@pytest.mark.slow
-def test_burn_grid_window(maneuver: study.Maneuver) -> None:
+) -> None:
+    # One test, not one per property: a module fixture is computed again on
+    # each xdist worker, and two copies of this one at once outran the
+    # timeout on CI's 4 CPUs.
+    maneuver = study.maneuver(event, excerpt, selection)
     leads = maneuver.plan.burn_leads
     assert leads.max() <= 2 * DAY
     assert leads.min() >= 2 * HOUR
@@ -195,11 +194,6 @@ def test_burn_grid_window(maneuver: study.Maneuver) -> None:
     for option in maneuver.plan.options:
         assert option.pc < study.MANEUVER_TARGET
 
-
-@pytest.mark.slow
-def test_shift_beyond_excerpt_fails(
-    maneuver: study.Maneuver, selection: iridium_cosmos_data.Selection
-) -> None:
     windows = [result.window for result in maneuver.rescreens.values()]
     study.require_within_excerpt(maneuver.shifts, windows, selection)
     small: iridium_cosmos_data.Selection = {**selection, "radius_km": 1.0}
