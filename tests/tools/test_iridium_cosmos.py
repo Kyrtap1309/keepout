@@ -176,6 +176,9 @@ def test_rank_orders_events_by_pc(ranked: study.Ranked) -> None:
 
 
 @pytest.mark.slow
+# About 70 s alone on 3.11 with coverage, but past the default 300 s now and
+# then in CI, where it shares 4 CPUs with the rest of the suite under xdist.
+@pytest.mark.timeout(900)
 def test_maneuver_plans_within_the_grid_and_the_excerpt(
     event: ConjunctionEvent,
     excerpt: tuple[Omm, ...],
