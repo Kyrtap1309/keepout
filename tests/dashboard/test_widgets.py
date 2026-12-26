@@ -1,7 +1,8 @@
 """The widgets the dashboard's pages share: risk chips, provenance badges and
 the status of jobs."""
 
-from collections.abc import Sequence
+from collections.abc import Generator, Sequence
+from contextlib import contextmanager
 from pathlib import Path
 
 import dashboard_seed as seed
@@ -43,10 +44,13 @@ def _badges() -> None:
 def _jobs(store: str, job_ids: list[int]) -> None:
     from pathlib import Path
 
-    from keepout.dashboard import widgets
+    from keepout.dashboard.widgets import job_status, shared_store
+    from keepout.store import JobQueue
 
+    # The page's own read, not by read_jobs: _polling_fails leaves it alone.
     path = Path(store)
-    widgets.job_status(path, widgets.read_jobs(path, job_ids))
+    queue = JobQueue(shared_store(path))
+    job_status(path, queue.jobs_by_id(job_ids, missing_ok=True))
 
 
 @pytest.mark.parametrize(
@@ -197,69 +201,76 @@ def test_a_failed_job_shows_its_error(seed_copy: Path) -> None:
     assert [item.value for item in app.error] == ["no burn"]
 
 
-def _fails(monkeypatch: pytest.MonkeyPatch, failures: Sequence[bool]) -> None:
-    """Make the reads of jobs fail (``database is locked``) or not, in
-    turn; those after ``failures`` succeed."""
-    read = widgets.read_jobs
-    turns = iter(failures)
+@contextmanager
+def _polling_fails() -> Generator[None]:
+    """Inside the block, the polling's reads of jobs fail (``database is
+    locked``); the page's own read (:func:`_jobs`) does not.
 
-    def reads(store_path: Path, job_ids: Sequence[int]) -> list[Job]:
-        if next(turns, False):
-            raise StoreError("database is locked")
-        return read(store_path, job_ids)
+    Whose read fails is fixed, not which one in turn: whether a click runs
+    the page again or the polling alone is up to Streamlit's version.
+    """
 
-    monkeypatch.setattr(widgets, "read_jobs", reads)
+    def locked(store_path: Path, job_ids: Sequence[int]) -> list[Job]:
+        raise StoreError("database is locked")
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(widgets, "read_jobs", locked)
+        yield
 
 
 def test_a_store_error_is_shown_in_place_of_the_jobs_until_the_next_run(
-    seed_copy: Path, monkeypatch: pytest.MonkeyPatch
+    seed_copy: Path,
 ) -> None:
-    # The page's read succeeds; the polling's first one fails.
     job_id = _queued_job(seed_copy)
-    _fails(monkeypatch, [False, True])
     app = AppTest.from_function(
         _jobs, args=(str(seed_copy), [job_id]), default_timeout=TIMEOUT
-    ).run()
+    )
+    with _polling_fails():
+        app.run()
     assert not app.exception
     assert [item.value for item in app.error] == ["database is locked"]
+    assert not app.markdown
     assert not app.button
     app.run()
+    assert not app.exception
     assert not app.error
     assert f"Job {job_id} (manoeuvre): **queued**" in app.markdown[0].value
 
 
 def test_a_store_error_while_polling_is_shown_in_place_of_the_jobs(
-    seed_copy: Path, monkeypatch: pytest.MonkeyPatch
+    seed_copy: Path,
 ) -> None:
-    # The page's and the polling's reads succeed; after a click, the
-    # page's read succeeds and the polling's fails: its error shows instead
-    # of the jobs, nothing is done.
     job_id = _queued_job(seed_copy)
-    _fails(monkeypatch, [False, False, False, True])
     app = AppTest.from_function(
         _jobs, args=(str(seed_copy), [job_id]), default_timeout=TIMEOUT
     ).run()
-    app.button(key=f"cancel-job-{job_id}").click().run()
+    cancel = app.button(key=f"cancel-job-{job_id}")
+    with _polling_fails():
+        cancel.click().run()
     assert not app.exception
     assert [item.value for item in app.error] == ["database is locked"]
+    assert not app.markdown
     assert not app.button
-    # A later read succeeds: the job is shown again, still queued.
+    # The click is lost with the read: the job is not cancelled.
+    with open_store(seed_copy) as store:
+        assert job_of(store, job_id).status == JobStatus.QUEUED
+    # A later read succeeds: the job is shown again.
     app.run()
+    assert not app.exception
     assert not app.error
     assert f"Job {job_id} (manoeuvre): **queued**" in app.markdown[0].value
 
 
-def test_ended_jobs_are_shown_without_reading_them_again(
-    seed_copy: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_ended_jobs_are_shown_without_reading_them_again(seed_copy: Path) -> None:
     job_id = _queued_job(seed_copy)
     with open_store(seed_copy) as store:
         JobQueue(store).cancel(job_id)
-    # Only the helper's own read: none by the status.
-    _fails(monkeypatch, [False, True])
     app = AppTest.from_function(
         _jobs, args=(str(seed_copy), [job_id]), default_timeout=TIMEOUT
-    ).run()
+    )
+    # Another read would show its error.
+    with _polling_fails():
+        app.run()
     assert not app.exception
     assert not app.error
     assert app.markdown[0].value == f"Job {job_id} (manoeuvre): **cancelled**"
