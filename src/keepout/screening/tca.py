@@ -134,7 +134,8 @@ class _PrimaryChunk(NamedTuple):
 class ApproachSearch:
     """The minima of the range of primary-catalog pairs inside the volumes.
 
-    See the module's description for the method and what it guarantees.
+    The method and what it guarantees are in "The search and its guarantee" in
+    ``docs/screening.md``.
 
     Parameters
     ----------
@@ -305,11 +306,9 @@ class ApproachSearch:
             )
 
     def _sieve(self, chunk: _PrimaryChunk) -> tuple[IndexArray, IndexArray, BoolArray]:
-        """The intervals of one primary's pairs that pass both sieves.
-
-        Returns the catalog positions and interval indices (within
-        ``chunk.offsets``) that pass, and whether ``f`` is monotone over each.
-        """
+        """The intervals of one primary's pairs that pass both sieves: their catalog
+        positions, their indices within ``chunk.offsets``, and whether
+        ``rho . drho/dt`` is monotone over each."""
         row, secondaries = chunk.row, chunk.secondaries
         rho = chunk.r_secondaries - chunk.r_primary
         distance = np.sqrt(dot(rho, rho))
@@ -371,17 +370,18 @@ class ApproachSearch:
             span = slice(first, first + len(interval_tcas))
             first = span.stop
             try:
-                minima.extend(
-                    minima_inside_volume(
-                        volume,
-                        primary,
-                        secondary,
-                        tcas[span],
-                        errors[:, span],
-                        tuple(state[span] for state in states),
-                        failed,
-                    )
+                inside = minima_inside_volume(
+                    volume,
+                    primary,
+                    secondary,
+                    tcas[span],
+                    errors[:, span],
+                    tuple(state[span] for state in states),
                 )
+                # Of two failures, a state's is noted: its TCA was found first.
+                if failed is not None:
+                    raise failed
+                minima += inside
             except Failed as exc:
                 failures.note(primary, secondary, exc)
         return minima

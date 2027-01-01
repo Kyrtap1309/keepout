@@ -9,17 +9,17 @@ says how to install it (:func:`open_cli_store`).
 
 from __future__ import annotations
 
-from collections.abc import Generator, Sequence
-from contextlib import contextmanager
+from collections.abc import Sequence
+from contextlib import AbstractContextManager
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Final, NoReturn, TypeAlias
+from typing import TYPE_CHECKING, Annotated, Final, TypeAlias
 
 import typer
 
 from keepout._environment import STORE_VARIABLE
 from keepout.cli.cdm_input import CdmFiles, read_cdm_files
 from keepout.cli.events import show_assessed
-from keepout.cli.extras import install_hint, missing_extra
+from keepout.cli.extras import install_hint
 from keepout.cli.options import (
     JsonFlag,
     SettingsFile,
@@ -27,7 +27,14 @@ from keepout.cli.options import (
     operator_settings,
     time_option,
 )
-from keepout.cli.output import JsonOut, fail, isot, plural, show, utc
+from keepout.cli.output import (
+    JsonOut,
+    isot,
+    needing_extra,
+    plural,
+    show,
+    utc,
+)
 
 if TYPE_CHECKING:
     from keepout.events import ConjunctionEvent
@@ -70,36 +77,10 @@ _STORE_MODULES: Final = frozenset({"sqlalchemy", "alembic"})
 _STORE_HELP: Final = "The conjunction store, a SQLite file"
 
 
-def _without_extra(exc: ModuleNotFoundError) -> NoReturn:
-    """The end of a command lacking the extra: :data:`STORE_HINT` (status 1).
-
-    Raises
-    ------
-    ModuleNotFoundError
-        ``exc`` again, if it is not about a package of the extra.
-    """
-    if not missing_extra(exc, _STORE_MODULES):
-        raise exc
-    fail(STORE_HINT)
-
-
-@contextmanager
-def importing_store() -> Generator[None]:
+def importing_store() -> AbstractContextManager[None]:
     """A block importing ``keepout.store`` or its modules, which a command
-    given a store runs: without the ``store`` extra, it ends the command
-    with :data:`STORE_HINT`.
-
-    Raises
-    ------
-    typer.Exit
-        If the block cannot import a package of the extra: status 1.
-    ModuleNotFoundError
-        If it cannot import another module.
-    """
-    try:
-        yield
-    except ModuleNotFoundError as exc:
-        _without_extra(exc)
+    given a store runs (:func:`~keepout.cli.output.needing_extra`)."""
+    return needing_extra(_STORE_MODULES, STORE_HINT)
 
 
 def _store_extra(ctx: typer.Context, value: Path | None) -> Path | None:
@@ -165,7 +146,7 @@ Before: TypeAlias = Annotated[
     ),
 ]
 """``--before``: the time of ``store purge``, read by
-:func:`~keepout.cli.options.parse_time`."""
+:func:`~keepout.cli.options.time_option`."""
 
 Yes: TypeAlias = Annotated[
     bool,
@@ -175,14 +156,8 @@ Yes: TypeAlias = Annotated[
 
 
 def open_cli_store(path: Path, *, create: bool = True) -> Store:
-    """The store at ``path``, opened (:func:`keepout.store.open_store`).
-
-    Parameters
-    ----------
-    path
-        The database file.
-    create
-        Whether a missing file is made a new store.
+    """The store at ``path``, opened (:func:`keepout.store.open_store`); a
+    missing file is made a new store if ``create``.
 
     Raises
     ------
@@ -203,15 +178,12 @@ def ingest_screened(
     catalog: CatalogReference,
     settings: Settings,
 ) -> tuple[IngestReport, list[ConjunctionEvent]]:
-    """Ingest the CDMs a screening issued, with the catalog it screened
-    against (copied beside the store), and cache the Pc it computed of them
-    with ``settings``.
+    """Ingest the CDMs a screening issued, with the catalog it screened against
+    (copied beside the store), and cache the Pc it computed of them with
+    ``settings``.
 
-    Returns
-    -------
-    tuple[IngestReport, list[ConjunctionEvent]]
-        What the ingest did, and the stored events it touched, in the
-        store's order (by first TCA), each with every CDM stored of it.
+    Gives the ingest's report and the stored events it touched, in the store's
+    order (by first TCA), each with every CDM stored of it.
 
     Raises
     ------
@@ -260,19 +232,8 @@ def add_and_show(
     *,
     as_json: bool,
 ) -> None:
-    """Add CDM files to a store and show their events as ``keepout assess``
-    does, with the store's ids.
-
-    Parameters
-    ----------
-    path
-        The store; made if missing.
-    files
-        The CDM files.
-    settings
-        The settings to compute Pc with and assess.
-    as_json
-        Whether ``--json`` was given.
+    """Add CDM files to the store at ``path`` (made if missing) and show their
+    events as ``keepout assess`` does, with the store's ids.
 
     Raises
     ------

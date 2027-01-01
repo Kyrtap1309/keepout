@@ -1,6 +1,6 @@
 # CDM
 
-Reading, writing and building Conjunction Data Messages. See [Reading a CDM](../index.md#reading-a-cdm) and [Frames and units](../frames-and-units.md).
+Reading, writing and building Conjunction Data Messages. See [Working with CDMs](../cdm.md) and [Frames and units](../frames-and-units.md).
 
 ::: keepout.cdm
     options:

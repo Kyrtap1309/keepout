@@ -331,22 +331,16 @@ def test_a_job_id_is_never_reused(tmp_path: Path) -> None:
         assert second > first
 
 
-def test_a_job_needs_a_known_status(tmp_path: Path) -> None:
+@pytest.mark.parametrize("unknown", [{"status": "done"}, {"kind": "audit"}])
+def test_a_job_needs_a_known_status_and_kind(
+    tmp_path: Path, unknown: dict[str, str]
+) -> None:
     with open_store(tmp_path / "keepout.db") as store:
         with store.write() as session:
             session.execute(EVENT)
             session.execute(CDM.bindparams(event="0123abcd", format="kvn"))
         with pytest.raises(IntegrityError, match="CHECK"):
-            _insert(store, _job(status="done"))
-
-
-def test_a_job_needs_a_known_kind(tmp_path: Path) -> None:
-    with open_store(tmp_path / "keepout.db") as store:
-        with store.write() as session:
-            session.execute(EVENT)
-            session.execute(CDM.bindparams(event="0123abcd", format="kvn"))
-        with pytest.raises(IntegrityError, match="CHECK"):
-            _insert(store, _job(kind="audit"))
+            _insert(store, _job(**unknown))
 
 
 _SET_JOB: Final = {

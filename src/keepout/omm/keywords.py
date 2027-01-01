@@ -1,13 +1,10 @@
 """CCSDS OMM keywords of SGP4 mean elements.
 
-The keywords are those of CCSDS 502.0-B-3 (Orbit Data Messages) that hold the
+They are the keywords of CCSDS 502.0-B-3 (Orbit Data Messages) that hold the
 SGP4/SDP4 mean elements and TLE-related parameters, the ones CelesTrak and
-Space-Track publish as CSV columns and JSON keys. Each entry gives the value
-type, the CCSDS unit, the factor converting the message value to keepout's
-unit (SI where one exists) and the OMM XML element group. Values are converted
-by :func:`keepout.ccsds.keywords.parse_value` and
-:func:`~keepout.ccsds.keywords.format_value`, so the message value is recovered
-exactly when it is written back.
+Space-Track publish as CSV columns and JSON keys. Each is a
+:class:`~keepout.ccsds.keywords.Keyword`: value type, CCSDS unit, factor to
+keepout's unit (SI where one exists) and OMM XML group.
 """
 
 from __future__ import annotations
@@ -110,7 +107,7 @@ ATTRIBUTES: Final[Mapping[str, str]] = MappingProxyType(
         "MEAN_MOTION_DDOT": "mean_motion_ddot",
     }
 )
-"""The :class:`~keepout.omm.model.Omm` attribute of each keyword but
+"""The :class:`~keepout.omm.model.Omm` attribute of each keyword except
 ``EPHEMERIS_TYPE``, which is always :data:`SGP4_EPHEMERIS_TYPE`."""
 
 ATTRIBUTE_KEYWORDS: Final[Mapping[str, Keyword]] = MappingProxyType(

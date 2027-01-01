@@ -1,12 +1,10 @@
 """Cowell integration, in one batch or behind the
 :class:`~keepout.propagation.base.Propagator` interface.
 
-:func:`integrate` carries N states through one ``solve_ivp`` (DOP853), so they
-share their steps: the fast way to integrate many states of one force model.
-:class:`CowellPropagator` integrates each object alone, once, and keeps the
-solver's dense output, because a batch's steps depend on the other objects and an
-integration's steps on where it ends, and the interface wants a state that
-depends on its object and its time only.
+:func:`integrate` carries N states through one ``solve_ivp`` (DOP853), so
+they share their steps: the fast way to integrate many states of one force
+model. :class:`CowellPropagator` integrates each object alone, once, because
+the interface wants a state that depends on its object and its time only.
 """
 
 from __future__ import annotations
@@ -283,9 +281,8 @@ class CowellPropagator:
     :func:`integrate` does (DOP853, the same tolerances), and the solver's
     dense output is kept: on each step, the interpolant of DOP853's own
     seventh order, accurate to the solver's tolerances. :meth:`propagate` only
-    evaluates it, so a state depends on its object and its time alone, as
-    :class:`~keepout.propagation.base.Propagator` requires; integrating per
-    call could not give that, as ``solve_ivp``'s steps depend on where the
+    evaluates it. Integrating per call could not give states that depend on the
+    object and the time alone, as ``solve_ivp``'s steps depend on where the
     integration ends.
 
     A span that does not start at ``epoch`` is reached by integrating to its
@@ -367,26 +364,11 @@ class CowellPropagator:
         return f"{type(self).__name__}({len(self)} objects)"
 
     def subset(self, indices: npt.ArrayLike) -> Self:
-        """A propagator of some of the objects, sharing their trajectories.
+        """A propagator of some of the objects, sharing their trajectories: nothing
+        is integrated again.
 
-        Parameters
-        ----------
-        indices
-            Positions of the objects to keep, in the order wanted; a
-            one-dimensional array of integers in ``[0, len(self))``
-            (repeats allowed).
-
-        Returns
-        -------
-        CowellPropagator
-            The chosen objects; nothing is integrated again.
-
-        Raises
-        ------
-        ValueError
-            If ``indices`` are not integers in one dimension.
-        IndexError
-            If an index is outside ``[0, len(self))``.
+        Arguments and errors as for
+        :meth:`~keepout.propagation.base.Propagator.subset`.
         """
         chosen = object_indices(indices, len(self))
         subset = object.__new__(type(self))
@@ -396,28 +378,16 @@ class CowellPropagator:
         return subset
 
     def propagate(self, epoch: Time, offsets: npt.ArrayLike) -> Ephemeris:
-        """GCRF states of every object at ``epoch + offsets``.
+        """GCRF states of every object at ``epoch + offsets``; the error code is
+        :data:`~keepout.propagation.base.DECAYED` where an object has re-entered.
 
-        Parameters
-        ----------
-        epoch
-            Reference epoch; one time, in any time scale.
-        offsets
-            Seconds elapsed since ``epoch``; a number is one offset.
-
-        Returns
-        -------
-        Ephemeris
-            Positions [m] and velocities [m/s] in GCRF, shape ``(N, T, 3)``,
-            and the error codes, shape ``(N, T)``: 6 where an object has
-            re-entered.
+        Arguments and errors as for
+        :meth:`~keepout.propagation.base.Propagator.propagate`.
 
         Raises
         ------
         ValueError
-            If ``epoch`` is not one time, the offsets are not finite numbers
-            in at most one dimension, or one is more than 1 microsecond outside the
-            span.
+            Also if a time is more than 1 microsecond outside the span.
         """
         seconds = time_offsets(epoch, offsets)
         times = seconds + elapsed_seconds(self._epoch, epoch)
@@ -439,23 +409,8 @@ class CowellPropagator:
     def radius_bounds(self, start: Time, duration: float) -> RadiusBounds:
         """No bounds: ``0`` and ``inf``, as a numerical orbit has no formula.
 
-        Parameters
-        ----------
-        start
-            Start of the span; one time, in any time scale.
-        duration
-            Length of the span [s], finite and >= 0.
-
-        Returns
-        -------
-        RadiusBounds
-            Lowest ``0`` and highest ``inf`` for every object.
-
-        Raises
-        ------
-        ValueError
-            If ``start`` is not one time or ``duration`` is not finite and
-            >= 0.
+        Arguments and errors as for
+        :meth:`~keepout.propagation.base.Propagator.radius_bounds`.
         """
         require_single_time(start, "start")
         require_non_negative(duration, "duration")

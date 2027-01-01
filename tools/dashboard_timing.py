@@ -9,7 +9,7 @@ Streamlit (:func:`measure`), and prints one JSON object (:class:`Timings`).
 ``tools/dashboard_benchmark.py compare`` runs this file of the tree being
 tested with the Python environment of an older tree. So it imports nothing
 from ``tools/`` and only names keepout has had since its dashboard
-(``tests/tools/test_timing_imports.py`` holds the list), and of the store
+(``tests/tools/test_tool_imports.py`` holds the list), and of the store
 only ``Store.ingest`` and ``Store.cache``. A keepout without
 ``keepout.dashboard`` cannot be timed.
 """
@@ -221,16 +221,16 @@ def _write(
     store.cache(_SETTINGS, observations)
 
 
-def _list_page(path: Path) -> str | None:
+def _list_page(store: Store) -> str | None:
     """The events list's first page at :data:`AS_OF`, read as the events
     page reads it; the id of its first event (``None`` if it is empty)."""
-    from keepout.dashboard.listing import read_page
+    from keepout.dashboard.listing import page_of
 
-    page = read_page(path, _SETTINGS, as_of=AS_OF)
+    page = page_of(store, _SETTINGS, as_of=AS_OF)
     return page.items[0].event_id if page.items else None
 
 
-def _event_page(path: Path, event_id: str) -> None:
+def _event_page(store: Store, event_id: str) -> None:
     """The event page's data path, as ``keepout/dashboard/views/event.py``
     takes it (:mod:`keepout.dashboard.event_data`), without Streamlit: the
     event read in one transaction and assessed, its Pc trend, and the
@@ -244,7 +244,7 @@ def _event_page(path: Path, event_id: str) -> None:
     """
     from keepout.dashboard import event_data as data
 
-    view = data.read_event(path, event_id, _SETTINGS)
+    view = data.event_view(store, event_id, _SETTINGS)
     trend = None if view is None else data.trend_of(view)
     if view is None or trend is None:
         raise ValueError(f"event {event_id} is not stored with every Pc")
@@ -286,9 +286,9 @@ def missing_dashboard() -> str:
 def measure(path: Path, *, repeat: int = REPEAT) -> Timings:
     """How long the dashboard's reads of the store at ``path`` take,
     without Streamlit: the events list's first page at :data:`AS_OF`
-    (``keepout.dashboard.listing.read_page``) and the event page's data
-    path of the page's first event (:func:`_event_page`), each store opened
-    as the pages open it.
+    (``keepout.dashboard.listing.page_of``) and the event page's data path
+    of the page's first event (:func:`_event_page`), from a store opened
+    once, as the pages share one.
 
     Parameters
     ----------
@@ -309,11 +309,14 @@ def measure(path: Path, *, repeat: int = REPEAT) -> Timings:
     StoreError
         If the store cannot be read.
     """
-    first = _list_page(path)
-    if first is None:
-        raise ValueError(f"{path}: no event upcoming at {AS_OF.isot}")
-    list_wall, list_cpu = _timed(lambda: _list_page(path), repeat)
-    event_wall, event_cpu = _timed(lambda: _event_page(path, first), repeat)
+    from keepout.dashboard.context import open_existing
+
+    with open_existing(path) as store:
+        first = _list_page(store)
+        if first is None:
+            raise ValueError(f"{path}: no event upcoming at {AS_OF.isot}")
+        list_wall, list_cpu = _timed(lambda: _list_page(store), repeat)
+        event_wall, event_cpu = _timed(lambda: _event_page(store, first), repeat)
     return {
         "list_wall": list_wall,
         "list_cpu": list_cpu,

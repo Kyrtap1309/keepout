@@ -1,22 +1,19 @@
 """A GP catalog as the sources deliver it: element sets, one per object, and
 the downloads they came from.
 
-CelesTrak publishes its catalog in groups (one download each,
-:func:`keepout.sources.celestrak.fetch_catalog`); Space-Track's ``gp``
-query gives the whole catalog in one
+CelesTrak publishes its catalog in groups
+(:func:`keepout.sources.celestrak.fetch_catalog`), Space-Track in one download
 (:func:`keepout.sources.spacetrack.fetch_catalog`). Both give a
 :class:`Catalog` of :class:`CatalogPart` downloads. :data:`CATALOG_SOURCES`
-names them, what one download of each is and how long a copy is reused,
-for the command line.
+names them for the command line.
 
 A :class:`CatalogReference` names the files of a catalog with their SHA-256
-digests (:meth:`Catalog.reference`, :meth:`CatalogReference.of_file`), so
-that the same catalog is read again later (:func:`load_reference`), or not
-at all if a file changed.
+digests, so that the same catalog is read again later (:func:`load_reference`),
+or not at all if a file changed.
 
-Importing this module loads no numerical library (``keepout --help``
-reads :data:`CATALOG_SOURCES`); astropy loads when a :class:`Retrieval` is
-made.
+Importing this module loads no numerical library (``keepout --help`` reads
+:data:`CATALOG_SOURCES`); astropy loads when a :class:`Retrieval` is made. The
+guide: ``docs/screening.md``.
 """
 
 from __future__ import annotations
@@ -240,11 +237,6 @@ class CatalogReference:
         path
             The catalog file, as given to :func:`keepout.omm.load`; made absolute.
 
-        Returns
-        -------
-        CatalogReference
-            The reference of the file.
-
         Raises
         ------
         SourceUnavailable
@@ -256,12 +248,11 @@ class CatalogReference:
         )
 
     def snapshot(self, directory: Path) -> CatalogReference:
-        """The catalog with its files copied into ``directory``, each named
-        by its digest (``<sha256><suffixes>``), so that later downloads
-        replacing the originals do not change it.
+        """The catalog with its files copied into ``directory``, each named by
+        its digest (``<sha256><suffixes>``), so that later downloads replacing
+        the originals do not change it.
 
-        A file is written atomically, once its bytes match the digest; one
-        already there with that digest is kept as it is.
+        A file already there with that digest is kept.
 
         Parameters
         ----------
@@ -298,18 +289,12 @@ def load_reference(reference: CatalogReference) -> tuple[Omm, ...]:
     """The element sets of a referenced catalog, read again from its files:
     each object's newest set, by catalog number, as in :meth:`Catalog.of`.
 
-    Every file is read once, and checked against its digest before any is
-    parsed.
+    Every file is checked against its digest before any is parsed.
 
     Parameters
     ----------
     reference
         The catalog's files.
-
-    Returns
-    -------
-    tuple of Omm
-        One element set per object, by catalog number.
 
     Raises
     ------
@@ -359,11 +344,6 @@ class Catalog:
         ----------
         parts
             The downloads of the catalog, e.g. one per CelesTrak group.
-
-        Returns
-        -------
-        Catalog
-            The catalog, one element set per object.
         """
         downloads = tuple(parts)
         kept, dropped = _newest(omm for part in downloads for omm in part.omms)
@@ -373,21 +353,16 @@ class Catalog:
         """The reference of this catalog: its downloads' files, each with the
         digest its cache verified when the element sets were read from it.
 
-        A file replaced since (e.g. by a cache refresh in another process)
-        then no longer matches its reference, and copying or reading it
-        again raises :class:`~keepout.errors.ChecksumMismatch`. A download
-        whose digest is unknown (:attr:`Retrieval.sha256` is ``None``) is
-        hashed as it is now on disk.
+        If a file is replaced later (e.g. by a cache refresh in another
+        process), copying or reading it again raises
+        :class:`~keepout.errors.ChecksumMismatch`. A download whose digest is
+        unknown (:attr:`Retrieval.sha256` is ``None``) is hashed as it is now
+        on disk.
 
         Parameters
         ----------
         label
             What the catalog is, e.g. its source's name.
-
-        Returns
-        -------
-        CatalogReference
-            The files and their digests.
 
         Raises
         ------

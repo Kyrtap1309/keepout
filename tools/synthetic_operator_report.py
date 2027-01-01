@@ -28,6 +28,7 @@ from typing import TYPE_CHECKING, Final, TypedDict
 import screening_snapshot as snapshot
 from generated import (
     REPO,
+    ThresholdSettings,
     generated_notice,
     minute_text,
     report_files,
@@ -80,7 +81,7 @@ to read, and the last digits of a full-precision value could differ with the
 machine's floating-point library."""
 
 
-class Settings(TypedDict):
+class Settings(ThresholdSettings):
     """How the operator ran."""
 
     fleet: str
@@ -89,9 +90,6 @@ class Settings(TypedDict):
     volume: str
     catalog_hard_body_radius: float
     safety_factor: float
-    green_below: float
-    red_from: float
-    basis: str
     decision_point_days: float
 
 

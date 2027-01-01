@@ -125,19 +125,6 @@ def test_render_comparison_within_the_limit() -> None:
     assert "| this | 1.050 s | 1.000 - 1.100 s | 1.000 s | 1.000 - 1.000 s |" in text
 
 
-def test_render_comparison_of_a_skipped_base() -> None:
-    comparison: Comparison[timing.Timings] = Comparison(
-        (run(1.0),), (), "ModuleNotFoundError: keepout.dashboard"
-    )
-    text, regression = benchmark.render_comparison(comparison, "setting", 0.2)
-    assert not regression
-    assert text == (
-        "Dashboard benchmark: setting.\n\n"
-        "The base cannot run the benchmark, so there is no comparison:\n\n"
-        "```text\nModuleNotFoundError: keepout.dashboard\n```"
-    )
-
-
 def base_python(tmp_path: Path, cpu: float) -> str:
     """A base printing one measurement when asked to time (and nothing when
     asked to build a store)."""

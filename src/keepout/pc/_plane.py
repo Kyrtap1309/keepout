@@ -115,16 +115,8 @@ class PlaneGaussian:
 def plane_gaussian(
     miss_vector: FloatArray, covariance: FloatArray, hard_body_radius: float
 ) -> PlaneGaussian:
-    """An encounter-plane miss vector and covariance in principal axes.
-
-    Parameters
-    ----------
-    miss_vector
-        Miss vector in the plane axes [m].
-    covariance
-        Combined 2x2 position covariance in the plane axes [m^2].
-    hard_body_radius
-        Hard-body radius [m].
+    """An encounter-plane miss vector [m] and combined 2x2 position covariance
+    [m^2], in the plane axes, as a Gaussian in principal axes.
 
     Raises
     ------
@@ -170,27 +162,15 @@ def plane_gaussian_of(
 ) -> PlaneGaussian:
     """The :func:`plane_gaussian` of an encounter plane, for a 2-D method.
 
-    Parameters
-    ----------
-    plane
-        The encounter plane.
-    hard_body_radius
-        Hard-body radius [m].
-    method
-        The method that needs both covariances, checked to be known first
-        (:func:`require_known_covariance`); ``None`` for a method that
-        checks the unknown covariances itself.
+    ``method`` is the one that needs both covariances, which are checked to be
+    known first; ``None`` for a method that checks them itself.
 
     Raises
     ------
     MissingCovariance
         If ``method`` is given and a covariance is unknown.
-    ValueError
-        If ``hard_body_radius`` is not finite and positive.
-    GeometryError
-        If the miss vector is not finite.
-    CovarianceError
-        If the covariance is not finite or has no positive eigenvalue.
+    ValueError, GeometryError, CovarianceError
+        As :func:`plane_gaussian`.
     """
     if method is not None:
         require_known_covariance(plane.unknown_covariance, method)

@@ -145,14 +145,8 @@ def brouwer_mean_motion(satrec: Satrec) -> float:
 
 
 def drag_terms(satrecs: Sequence[Satrec]) -> DragTerms:
-    """SGP4's drag coefficients, as ``sgp4init`` computes them.
-
-    Parameters
-    ----------
-    satrecs
-        Records of near-Earth objects (deep-space records get numbers SGP4
-        does not use).
-    """
+    """SGP4's drag coefficients, as ``sgp4init`` computes them for near-Earth
+    objects (deep-space records get numbers SGP4 does not use)."""
     ao = _values(satrecs, "a")
     ecco = _values(satrecs, "ecco")
     no = np.array([brouwer_mean_motion(satrec) for satrec in satrecs])
@@ -302,20 +296,11 @@ def radius_bounds(
 ) -> tuple[FloatArray, FloatArray]:
     """Bounds on the radius [m] SGP4 gives each object over a time span.
 
-    Parameters
-    ----------
-    satrecs
-        SGP4 records of the objects. Deep-space records are propagated, which
-        changes their last results (``am``, ``em``, ...), not their elements.
-    tsince_first_min, tsince_last_min
-        Start and end of the span [min from each object's epoch], shape
-        ``(N,)``, ``tsince_first_min <= tsince_last_min``.
-
-    Returns
-    -------
-    tuple[FloatArray, FloatArray]
-        Lowest and highest radius [m] of each object, shape ``(N,)``; ``0``
-        and ``inf`` for an object that cannot be bounded.
+    The span is from ``tsince_first_min`` to ``tsince_last_min``, minutes from
+    each object's epoch, shape ``(N,)``. The lowest and highest radius have the
+    same shape; they are ``0`` and ``inf`` for an object that cannot be bounded.
+    Deep-space records are propagated, which changes their last results (``am``,
+    ``em``, ...), not their elements.
     """
     # Overflows and divisions by zero give non-finite bounds: no bounds.
     with np.errstate(all="ignore"):

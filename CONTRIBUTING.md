@@ -22,6 +22,7 @@ uv run pre-commit install     # every CI lint check, run on commit
 ```bash
 uv run pytest -n auto         # offline test suite, without the slow tests
 uv run pytest -n auto -m slow # the slow tests CI also runs (tens of seconds each)
+uv run pytest -m nightly      # the case study's rank and burns; the nightly workflow runs them
 uv run pytest -m validation   # reference checks; downloads CARA and Kelvins data
 # A fresh stack under its own project name: `down -v` deletes that project's
 # volume only, never the default project's `data` volume with your own store.
@@ -42,6 +43,21 @@ uv run lint-imports && uv run codespell && uv run deptry src
 uv run mkdocs build --strict  # the documentation, with its links checked
 uv run mkdocs serve           # the documentation, served locally
 ```
+
+## Docstrings
+
+ruff checks the form (numpy sections, every raised exception under
+`Raises`). What to write:
+
+- **Every function**: a noun-phrase summary, then only what a caller needs.
+  Not how it works, and not what the signature says.
+- **Parameters**: for a name in the [API reference](docs/reference/index.md),
+  all of them. Elsewhere, only those whose unit, shape, `None` or limits the
+  signature does not show.
+- **Returns**: only when it tells a unit, a shape, an order, a `None` or the
+  parts of a tuple. The reference shows the return type in the signature.
+- **Modules**: what is here and how it fits together. The method belongs in
+  the guide (`docs/`), with a pointer to the page.
 
 ## Reports
 

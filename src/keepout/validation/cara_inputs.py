@@ -123,13 +123,7 @@ def load_alfano_windows(cache: Path | None = None) -> dict[int, float]:
     """Half-width [s] of each Alfano case's window, by case number:
     ``A09_FinalTime_s`` of CARA's supplementary table.
 
-    Parameters as for :func:`load_alfano_inputs`.
-
-    Returns
-    -------
-    dict[int, float]
-        The half-width [s], by case number.
-    """
+    Parameters as for :func:`load_alfano_inputs`."""
     return {
         int(column_number(row, "CaseNumber")): column_number(row, "A09_FinalTime_s")
         for row in cara.load_xlsx(cara.fetch(cara.ALFANO_2009_SUPPLEMENT, cache=cache))
@@ -216,13 +210,7 @@ def gcrf_object(
     name: str, r: npt.ArrayLike, v: npt.ArrayLike, covariance: Covariance
 ) -> ObjectState:
     """An object ``name`` at :data:`NOMINAL_EPOCH`: GCRF position ``r`` [m],
-    velocity ``v`` [m/s] and ``covariance``.
-
-    Returns
-    -------
-    ObjectState
-        The object.
-    """
+    velocity ``v`` [m/s] and ``covariance``."""
     return ObjectState(name, StateVector(NOMINAL_EPOCH, r, v, "GCRF"), covariance)
 
 
@@ -235,11 +223,6 @@ def column_value(row: Mapping[str, Cell], name: str) -> Cell:
         A row of a CARA table, by column name.
     name
         The column's name in the header row.
-
-    Returns
-    -------
-    Cell
-        The cell's value.
 
     Raises
     ------

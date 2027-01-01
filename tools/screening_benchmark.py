@@ -38,6 +38,7 @@ import spacetrack_snapshot
 from astropy.time import Time
 from benchmark_runs import (
     Comparison,
+    add_compare_options,
     alternate,
     cpu_cells,
     cpu_change,
@@ -57,6 +58,7 @@ from generated import (
     positive,
     read_timings,
     readme_with,
+    summary_markers,
     table,
     write_or_check,
 )
@@ -134,13 +136,6 @@ REPEAT: Final = 3
 EVERY: Final = 8
 """``compare`` screens every this-th object of the catalog unless told
 otherwise: about 2 500 objects, some 4 s of CPU per run."""
-
-COMPARE_REPEAT: Final = 5
-"""Runs per tree of ``compare`` unless told otherwise (median)."""
-
-THRESHOLD: Final = 0.2
-"""``compare`` fails when this tree's median CPU time exceeds the base's by
-more than this fraction, unless told otherwise."""
 
 COMPARE_DIGITS: Final = 2
 """Decimals of the CPU times [s] of ``compare``'s table."""
@@ -269,12 +264,12 @@ class Source(Generic[_Manifest]):
     @property
     def start(self) -> str:
         """The start marker of its summary block."""
-        return f"<!-- {self.stem}-summary:start -->"
+        return summary_markers(self.stem)[0]
 
     @property
     def end(self) -> str:
         """The end marker of its summary block."""
-        return f"<!-- {self.stem}-summary:end -->"
+        return summary_markers(self.stem)[1]
 
     @property
     def command(self) -> str:
@@ -707,17 +702,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         parents=[data],
         help="compare this tree's screening speed with another tree's",
     )
-    comparing.add_argument(
-        "--base-python",
-        required=True,
-        help="Python of the base tree's environment (with its keepout)",
-    )
+    add_compare_options(comparing)
     comparing.add_argument(
         "--every", type=positive, default=EVERY, help="catalog sample"
     )
     comparing.add_argument("--days", type=float, default=DEFAULT_DURATION / DAY)
-    comparing.add_argument("--repeat", type=positive, default=COMPARE_REPEAT)
-    comparing.add_argument("--threshold", type=float, default=THRESHOLD)
     args = parser.parse_args(argv)
     source = SOURCES[args.source]
     data_dir: Path = args.data or source.data

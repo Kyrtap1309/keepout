@@ -91,7 +91,7 @@ Start: TypeAlias = Annotated[
     ),
 ]
 """``--start``: the start of the window and the CDMs' creation date, read by
-:func:`parse_time` in the command."""
+:func:`~keepout.cli.options.time_option` in the command."""
 
 CdmDir: TypeAlias = Annotated[
     Path | None,

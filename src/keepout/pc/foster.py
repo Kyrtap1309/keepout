@@ -1,14 +1,16 @@
 """2-D Pc by adaptive numerical integration (Foster & Estes 1992).
 
 The 2-D integral over the hard-body circle is reduced exactly to a 1-D
-integral along the wide principal axis ``u``:
+integral along the wide principal axis ``u`` (:mod:`keepout.pc._plane`):
 
     Pc = integral over u of N(u; miss_u, sigma_u)
                             * P(|v - miss_v| within chord at u) du
 
 With ``u = R sin(theta)`` (``R`` the hard-body radius) the integrand is
-smooth at the circle's edge, and
-only the band where the density is not negligible is integrated.
+smooth at the circle's edge. Only the band where the density is not
+negligible is integrated.
+
+The guide: ``docs/pc-2d.md``.
 """
 
 from __future__ import annotations
@@ -16,8 +18,6 @@ from __future__ import annotations
 import math
 import sys
 from typing import TYPE_CHECKING, Final
-
-from scipy import integrate
 
 from keepout.pc._plane import PlaneGaussian, plane_gaussian_of
 from keepout.pc.result import PcResult
@@ -130,8 +130,7 @@ def gaussian_pc(gaussian: PlaneGaussian, *, rtol: float = FOSTER_RTOL) -> PcResu
     """Foster's quadrature of a principal-axes Gaussian over its hard body.
 
     The core of :func:`foster`, without its argument checks: for callers that
-    integrate covariances other than the plane's own (see
-    :mod:`keepout.pc.maxpc`).
+    integrate covariances other than the plane's own.
 
     Parameters
     ----------
@@ -146,6 +145,9 @@ def gaussian_pc(gaussian: PlaneGaussian, *, rtol: float = FOSTER_RTOL) -> PcResu
     PcResult
         The 2-D Pc.
     """
+    # Imported here: scipy.integrate takes a noticeable time to import.
+    from scipy import integrate
+
     diagnostics = list(gaussian.diagnostics)
     band = _band(gaussian)
     if band is None:

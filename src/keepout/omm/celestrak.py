@@ -5,17 +5,16 @@ publishes the GP data of the 18th Space Defense Squadron as CSV (one header
 row of OMM keywords, then one row per object) and as JSON (an array of
 objects keyed by OMM keyword, numbers as JSON numbers). Both carry the
 keywords of :data:`keepout.omm.keywords.KEYWORDS`; their reference frame
-(TEME), time system (UTC) and theory (SGP4) are implied. The readers also
-take Space-Track's ``gp`` JSON, whose numbers are strings and which has
-more keywords: the extra ones are ignored, except that the metadata of
+(TEME), time system (UTC) and theory (SGP4) are implied.
+
+The readers also take Space-Track's ``gp`` JSON, whose numbers are strings.
+Its extra keywords are ignored, except that the metadata of
 :data:`~keepout.omm.keywords.FIXED_METADATA` must match if present.
 
-The writers give back what the readers take: reading a written file gives
-equal :class:`~keepout.omm.model.Omm` objects. Epochs are written to the
-microsecond, as CelesTrak writes them and as :func:`sgp4.omm.initialize`
-reads them: an epoch with a finer part (none read from CelesTrak's formats
-has one) is rounded to the microsecond, as
-:func:`~keepout.propagation.satrec_of` rounds it.
+Reading a written file gives equal :class:`~keepout.omm.model.Omm` objects.
+Only an epoch finer than a microsecond (none read from CelesTrak's formats
+is) is rounded to the microsecond, as CelesTrak writes epochs and
+:func:`sgp4.omm.initialize` reads them.
 """
 
 from __future__ import annotations
@@ -230,11 +229,6 @@ def dumps_csv(omms: Iterable[Omm]) -> str:
     ----------
     omms
         The objects, written in order.
-
-    Returns
-    -------
-    str
-        The CSV text.
     """
     stream = io.StringIO()
     writer = csv.writer(stream, lineterminator="\n")
@@ -252,11 +246,6 @@ def dumps_json(omms: Iterable[Omm]) -> str:
     ----------
     omms
         The objects, written in order.
-
-    Returns
-    -------
-    str
-        The JSON text.
     """
     return json.dumps([_json_object(omm) for omm in omms])
 

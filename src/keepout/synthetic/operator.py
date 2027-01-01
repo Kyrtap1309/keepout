@@ -1,42 +1,22 @@
 """A synthetic operator: screening, CDMs and risk for a fleet, from GP data.
 
-:func:`run` does on public data what a conjunction assessment service does
-for an operator:
+:func:`run` does on public data what a conjunction assessment service does for
+an operator. It screens the fleet against a catalog
+(:func:`keepout.screening.screen`), gives both objects of each approach the
+covariance of the :class:`SyntheticCovarianceModel` and their hard-body radii,
+and issues a CDM (:func:`keepout.cdm.make_cdm`). Then it assesses each CDM as
+its recipient would, from the message (:func:`keepout.risk.assess`).
 
-1. **Element sets.** Each fleet satellite's element set is taken from the
-   catalog (the newest of its sets, as screening uses); a satellite with
-   none is a :class:`~keepout.errors.FleetError`.
-2. **Screening.** The fleet is screened against the catalog
-   (:func:`keepout.screening.screen`).
-3. **Conjunctions.** At each approach's TCA, both objects get the
-   covariance of the :class:`SyntheticCovarianceModel` for their own
-   element sets, and their hard-body radii: a fleet satellite its own, any
-   other object the fleet's ``catalog_hard_body_radius``.
-4. **CDMs.** Each conjunction becomes a CDM
-   (:func:`keepout.cdm.make_cdm`; ``OBJECT1`` is the fleet satellite):
-   ``ORIGINATOR`` ``KEEPOUT``, ``MESSAGE_FOR`` the satellite's name,
-   ``CREATION_DATE`` the given ``created`` time (by default the start of
-   the window, so a run gives the same messages again),
-   ``COVARIANCE_METHOD`` ``DEFAULT`` with the model's comments,
-   ``MANEUVERABLE`` from the fleet (``N/A`` for catalog objects),
-   ``UNKNOWN`` for a name or international designator the element set
-   lacks,
-   and the screening window and volume.
-5. **Risk.** Each CDM is assessed as its recipient would assess it: its Pc
-   is computed from the message
-   (:meth:`keepout.events.ConjunctionEvent.observations`) and the event is
-   assessed (:func:`keepout.risk.assess`).
-
-Every approach is an event of its own, with one CDM: two approaches of one
-pair are distinct local minima of their range, however close in time. With
-a single Pc the trend is undetermined, so the decision rests on the Pc's
-risk level and the time from ``created`` to TCA. Two fleet satellites
-approaching each other give two events, one for each as ``OBJECT1``, as a
-screening service sends each satellite's operator its own CDM.
+Every approach is an event of its own, with one CDM, so its trend is
+undetermined: the decision rests on the Pc's risk level and the time from
+``created`` to TCA. Two fleet satellites approaching each other give two
+events, one for each as ``OBJECT1``.
 
 The covariances are an **assumption** (see
 :mod:`keepout.synthetic.covariance_model`): the messages say so, and so must
 anything shown from them.
+
+The guide: ``docs/synthetic.md``.
 """
 
 from __future__ import annotations
@@ -199,9 +179,8 @@ def run(
     thresholds: Thresholds = DEFAULT_THRESHOLDS,
     decision_config: DecisionConfig = DEFAULT_DECISION_CONFIG,
 ) -> OperatorResult:
-    """A fleet screened against a catalog, a CDM issued per approach, each assessed.
-
-    See the module's description for the steps.
+    """A fleet screened against a catalog, a CDM issued per approach, each
+    assessed.
 
     Parameters
     ----------

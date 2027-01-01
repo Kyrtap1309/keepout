@@ -18,7 +18,6 @@ from keepout.dashboard.text import (
     british,
     countdown,
     literal,
-    merged_notes,
     risk_text,
     unrated,
 )
@@ -86,25 +85,6 @@ def test_risk_text_without_an_assessment_is_not_computed() -> None:
 
 def test_risk_text_without_a_level_says_why() -> None:
     assert assessment_text(assess(series((-0.5, 1e-5)))) == AFTER_TCA
-
-
-def test_a_note_of_the_baseline_and_burns_is_said_once_naming_them() -> None:
-    notes = [
-        "2-D Pc may be off",
-        "drag is off",
-        "prograde: 2-D Pc may be off",
-        "retrograde: 2-D Pc may be off",
-        "retrograde: slow encounter",
-    ]
-    assert merged_notes(notes) == [
-        "2-D Pc may be off (baseline, prograde, retrograde)",
-        "drag is off",
-        "retrograde: slow encounter",
-    ]
-
-
-def test_a_note_with_a_colon_of_its_own_is_kept() -> None:
-    assert merged_notes(["drag: off"]) == ["drag: off"]
 
 
 @pytest.mark.parametrize(

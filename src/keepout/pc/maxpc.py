@@ -1,27 +1,17 @@
 """Maximum Pc: upper bounds when a covariance is missing or not trusted.
 
-* :func:`frisbee` — one covariance unknown (Frisbee 2015): the maximum over
-  a variance ``s >= 0`` added along the miss direction ``u = m / |m|`` to the
-  known covariance ``C_k``. For a small hard body the Gaussian density at the
-  miss vector under ``C_k + s u u^T`` is largest at
-  ``s = |m|^2 (K^2 - 1) / K^2`` with ``K^2 = m^T C_k^-1 m``
-  (Sherman-Morrison); that optimum seeds a bounded search, since it is exact
-  only when the hard body is small against the miss. ``s = 0`` is kept
-  unless the analytic ``s`` beats its Pc by more than
-  :data:`SEARCH_GAIN_RTOL`, and that point is kept unless the search's
-  maximum beats it by the same margin.
-* :func:`dilution` — both covariances known but possibly too large: the
-  maximum over a scale factor ``c`` of the combined covariance (Alfano 2005;
-  Hejduk et al. 2019). The small-body optimum ``c = K^2 / 2`` seeds a bounded
-  search.
-* :func:`alfano` — no covariance at all: the maximum over every 2-D
-  covariance for the miss distance ``d`` alone (``R`` the hard-body
-  radius), reached by a line-like
-  covariance along the miss vector with ``sigma^2 = 2 d R / ln((d+R)/(d-R))``
-  (Alfano 2005).
+* :func:`frisbee`: one covariance unknown (Frisbee 2015);
+* :func:`dilution`: both covariances known but possibly too large (Alfano
+  2005; Hejduk et al. 2019);
+* :func:`alfano`: no covariance at all (Alfano 2005).
 
-All three are upper bounds, not estimates: their results have
-``kind="upper_bound"`` and say so in their diagnostics.
+The first two search for the maximum from its small-body optimum, which is
+exact only when the hard body is small against the miss. All three are upper
+bounds, not estimates: their results have ``kind="upper_bound"`` and say so
+in their diagnostics.
+
+The guide: ``docs/pc-3d.md`` ("Maximum Pc"), with the formulas and the
+references.
 """
 
 from __future__ import annotations
@@ -30,7 +20,6 @@ import math
 from typing import TYPE_CHECKING, Final
 
 import numpy as np
-from scipy import optimize
 
 from keepout._validation import require_positive
 from keepout.pc._plane import (
@@ -101,6 +90,9 @@ def _search_log_max(pc: Callable[[float], float], centre: float) -> tuple[float,
 
     Returns the maximising argument ``10**x`` and the maximum.
     """
+    # Imported here: scipy.optimize takes a noticeable time to import.
+    from scipy import optimize
+
     search = optimize.minimize_scalar(
         lambda x: -pc(10.0**x),
         bounds=(centre - SEARCH_DECADES, centre + SEARCH_DECADES),
@@ -121,14 +113,11 @@ def _prefer(
 def frisbee(plane: EncounterPlane, hard_body_radius: float) -> PcResult:
     """Maximum Pc over the unknown covariance of one object (Frisbee 2015).
 
-    The unknown covariance is taken as a variance ``s`` along the miss
-    direction. Frisbee's analytic ``s`` maximises the density at the miss
-    vector, which is the Pc optimum only for a small hard body; it seeds a
-    bounded search over ``log s``. The seed is chosen in two steps with the
-    same margin :data:`SEARCH_GAIN_RTOL`: ``s = 0`` is kept unless the
-    analytic ``s`` beats its Pc by more than that margin, and the point kept
-    is replaced by the search's maximum only if that beats it by the same
-    margin. A small-body result therefore reports Frisbee's ``s`` exactly.
+    The unknown covariance is taken as a variance ``s >= 0`` along the miss
+    direction. Frisbee's analytic ``s`` replaces ``s = 0``, and the maximum of a
+    bounded search replaces the better of the two, only for a gain above
+    :data:`SEARCH_GAIN_RTOL`. A small-body result therefore reports Frisbee's
+    ``s`` exactly.
 
     Parameters
     ----------

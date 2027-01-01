@@ -1,15 +1,11 @@
 """Time windows and the encounter segments of a collision rate.
 
-A cheap screen first marks the stretches of the window where the rate can be
-non-negligible (candidate intervals). Each is scanned on a detection grid
-fine enough that no encounter can fall between two nodes
-(:data:`DETECTION_SIGMAS`), which is then refined to an eighth of a crossing
-time around the nodes where the rate is significant. The stretches where the
-rate is not negligible become encounter segments (integrated by
-:mod:`keepout.pc._quadrature`). Without an explicit window the half-width
-starts at the linear-motion bound and doubles until the rate at both edges
-is negligible, but the window never spans more than the shorter orbital
-period.
+:func:`locate` scans the rate over the candidate intervals of a screen and
+:func:`locate_auto` over a window it grows itself. The stretches where the
+rate is not negligible become encounter segments, which
+:mod:`keepout.pc._quadrature` integrates.
+
+The steps are in "Implementation: the time integral" in ``docs/pc-3d.md``.
 """
 
 from __future__ import annotations
@@ -56,13 +52,15 @@ with the passage through the hard-body sphere, which only widens it. An
 encounter whose peak is at least :data:`DETECTION_LEVEL` of the largest peak
 is therefore above :data:`RATE_FLOOR` of it over at least
 ``2 tau sqrt(2 ln(DETECTION_LEVEL / RATE_FLOOR))`` = 12.1 ``tau``, and a
-grid of that spacing already puts a node inside it. The guarantee rests on
-``tau`` being the minimum over the candidate interval
-(:attr:`Candidate.width`, the smallest over its screen cells) and on the
-straight-line model; the grid is half that wide (the leading ``0.5``) as a
-margin for the departure of curved two-body motion from a straight line, a
-heuristic, not a bound. A missed encounter contributes at most
-~``DETECTION_LEVEL`` of the Nc of the largest one."""
+grid of that spacing already puts a node inside it.
+
+The guarantee rests on ``tau`` being the minimum over the candidate interval
+(:attr:`Candidate.width`) and on the straight-line model. The grid is half
+that wide (the leading ``0.5``) as a margin for the departure of curved
+two-body motion from a straight line, a heuristic, not a bound. A missed
+encounter contributes at most ~``DETECTION_LEVEL`` of the Nc of the largest
+one.
+"""
 
 REFINE_CROSSING_FRACTION: Final = 1.0 / 8.0
 """Refinement spacing around significant nodes, as a fraction of the
@@ -335,10 +333,9 @@ def _refined_scan(
 def locate(rate: Rate, window: tuple[float, float], screen: Screen) -> RateScan:
     """The scan of ``rate`` over the screen's candidates in ``window``, with segments.
 
-    A detection grid (see :data:`DETECTION_SIGMAS`) over the candidates finds
-    every encounter; the grid is then refined to an eighth of a crossing time
-    around the nodes where the rate is significant, to place the segment
-    bounds and the quadrature breakpoints.
+    A detection grid (see :data:`DETECTION_SIGMAS`) finds every encounter. It is
+    then refined to an eighth of a crossing time around the nodes where the rate
+    is significant, to place the segment bounds and the quadrature breakpoints.
 
     Raises
     ------
@@ -358,26 +355,12 @@ def locate_auto(
 ) -> RateScan:
     """The scan of a window grown until the rate at its edges vanishes.
 
-    The window is ``centre`` widened by ``half`` on both sides; ``half``
-    starts at ``half_width`` and doubles, up to ``limit``, while the rate at
-    an edge is not negligible or the rate is 0 everywhere scanned (an
-    encounter may lie beyond). Only the detection grid is scanned while the
-    window grows (the edges are on it); the final window is then refined as
-    in :func:`locate`.
-
-    Parameters
-    ----------
-    rate
-        Collision rate [1/s] at an array of times from TCA [s].
-    half_width
-        Initial widening [s].
-    limit
-        Largest widening [s] (the window then spans the shorter orbital
-        period).
-    screen
-        Candidate intervals of a window.
-    centre
-        Stretch ``(a, b)`` the window always covers [s from TCA].
+    The window is ``centre`` [s from TCA] widened by ``half`` on both sides.
+    ``half`` starts at ``half_width`` and doubles, up to ``limit`` (the window
+    then spans the shorter orbital period), while the rate at an edge is not
+    negligible or the rate is 0 everywhere scanned (an encounter may lie
+    beyond). Only the detection grid is scanned while the window grows (the
+    edges are on it); the final window is then refined as in :func:`locate`.
     """
     a, b = centre
     half = min(half_width, limit)

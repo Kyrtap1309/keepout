@@ -10,7 +10,9 @@ number, and ``null`` is of no type: a caller that takes ``null`` tests for
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from typing import TypeAlias, cast
+from typing import Final, TypeAlias, cast
+
+from keepout._validation import is_number
 
 __all__ = [
     "ErrorFactory",
@@ -27,12 +29,18 @@ ErrorFactory: TypeAlias = Callable[[str], Exception]
 """What makes the error of a value of the wrong type, from its message."""
 
 
+_VALUE: Final = "a value"
+"""How a message names a value whose caller does not say where it is."""
+
+
 def _message(value: object, where: str, expected: str) -> str:
     """The message of ``value``, at ``where``, not being ``expected``."""
     return f"{where} must be {expected}, got {value!r}"
 
 
-def number(value: object, where: str, *, error: ErrorFactory = TypeError) -> float:
+def number(
+    value: object, where: str = _VALUE, *, error: ErrorFactory = TypeError
+) -> float:
     """``value``, an int or a float (not a bool), as a float.
 
     Raises
@@ -40,12 +48,14 @@ def number(value: object, where: str, *, error: ErrorFactory = TypeError) -> flo
     Exception
         ``error``'s, if it is not a number.
     """
-    if isinstance(value, bool) or not isinstance(value, int | float):
+    if not is_number(value):
         raise error(_message(value, where, "a number"))
     return float(value)
 
 
-def integer(value: object, where: str, *, error: ErrorFactory = TypeError) -> int:
+def integer(
+    value: object, where: str = _VALUE, *, error: ErrorFactory = TypeError
+) -> int:
     """``value``, an int (not a bool).
 
     Raises
@@ -58,7 +68,9 @@ def integer(value: object, where: str, *, error: ErrorFactory = TypeError) -> in
     return value
 
 
-def boolean(value: object, where: str, *, error: ErrorFactory = TypeError) -> bool:
+def boolean(
+    value: object, where: str = _VALUE, *, error: ErrorFactory = TypeError
+) -> bool:
     """``value``, ``true`` or ``false``.
 
     Raises
@@ -71,7 +83,7 @@ def boolean(value: object, where: str, *, error: ErrorFactory = TypeError) -> bo
     return value
 
 
-def text(value: object, where: str, *, error: ErrorFactory = TypeError) -> str:
+def text(value: object, where: str = _VALUE, *, error: ErrorFactory = TypeError) -> str:
     """``value``, a string.
 
     Raises
@@ -84,38 +96,34 @@ def text(value: object, where: str, *, error: ErrorFactory = TypeError) -> str:
     return value
 
 
-def obj(
-    value: object, where: str, *, error: ErrorFactory = TypeError
-) -> Mapping[str, object]:
+def obj(value: object) -> Mapping[str, object]:
     """``value``, an object (a dict, whose keys JSON and TOML make strings).
 
     Raises
     ------
-    Exception
-        ``error``'s, if it is not an object.
+    TypeError
+        If it is not an object.
     """
     if not isinstance(value, dict):
-        raise error(_message(value, where, "an object"))
+        raise TypeError(_message(value, _VALUE, "an object"))
     return cast("Mapping[str, object]", value)
 
 
-def items(
-    value: object, where: str, *, error: ErrorFactory = TypeError
-) -> list[object]:
+def items(value: object) -> list[object]:
     """``value``, an array (a list).
 
     Raises
     ------
-    Exception
-        ``error``'s, if it is not an array.
+    TypeError
+        If it is not an array.
     """
     if not isinstance(value, list):
-        raise error(_message(value, where, "an array"))
+        raise TypeError(_message(value, _VALUE, "an array"))
     return cast("list[object]", value)
 
 
 def texts(
-    value: object, where: str, *, error: ErrorFactory = TypeError
+    value: object, where: str = _VALUE, *, error: ErrorFactory = TypeError
 ) -> tuple[str, ...]:
     """``value``, an array of strings.
 

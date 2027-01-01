@@ -231,7 +231,7 @@ def _rescreen_lines(
 def _summary(outcome: ManeuverOutcome) -> list[RenderableType]:
     """The result for people: the event, the table of burns, the notes and
     what each re-screen found."""
-    from keepout.maneuver.wording import gap_lines
+    from keepout.maneuver.wording import gap_lines, notes_of
 
     event = outcome.event
     latest = event.latest
@@ -240,7 +240,7 @@ def _summary(outcome: ManeuverOutcome) -> list[RenderableType]:
         f"Event {event.event_id}: {objects(latest)}, TCA {minute(latest.tca)} UTC, "
         f"target Pc {pc_text(outcome.target_pc)}."
     )
-    notes = [f"Note: {note}" for note in outcome.notes]
+    notes = [f"Note: {note}" for note in notes_of(outcome)]
     if catalog_label is None:
         rescreens = [
             (

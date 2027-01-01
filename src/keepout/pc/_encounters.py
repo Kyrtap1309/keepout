@@ -43,10 +43,9 @@ iteration failed and the mean-centred expansion was used instead."""
 class Encounters:
     """A conjunction's 3D-Nc collision rate and the scan locating its encounters.
 
-    :func:`~keepout.pc.hall3d.hall3d` integrates the rate over the scan's
-    segments and :func:`~keepout.pc.montecarlo.montecarlo` samples only
-    inside them, so one scan serves both (``compute_pc`` falls back from
-    one to the other).
+    Hall's method integrates the rate over the scan's segments and Monte Carlo
+    samples only inside them, so one scan serves both when ``compute_pc`` falls
+    back from one to the other.
 
     Parameters
     ----------
@@ -77,19 +76,10 @@ class Encounters:
 
         Raises
         ------
-        MissingCovariance
-            If a covariance is unknown (a :class:`CovarianceError` naming
-            no method: the callers do).
-        UnusableOrbit
-            If an orbit has no equinoctial elements (a
-            :class:`GeometryError`, with the object).
-        ValueError
-            If ``window`` is not finite with ``start < end``.
-        PcConvergenceError
-            If the encounters cannot be resolved (they need more detection
-            points than allowed, the rate is significant where the screen
-            ruled it negligible, or the rate cannot be computed on the scan
-            grid).
+        MissingCovariance, UnusableOrbit
+            As :func:`collision_rate`.
+        ValueError, PcConvergenceError
+            As :func:`encounter_scan`.
         """
         rate = collision_rate(conjunction)
         scan = encounter_scan(conjunction, rate, window)
@@ -99,9 +89,7 @@ class Encounters:
 def collision_rate(conjunction: Conjunction) -> CollisionRate:
     """The 3D-Nc collision rate of a conjunction with both covariances known.
 
-    It names no method: :func:`~keepout.pc.hall3d.hall3d` and
-    :func:`~keepout.pc.montecarlo.montecarlo` check the covariances
-    themselves, and :func:`~keepout.pc.compute_pc` reads these errors.
+    Its errors name no method: the callers do.
 
     Raises
     ------
@@ -140,19 +128,21 @@ def encounter_scan(
     """The rate's scan over ``window`` or an automatically sized one.
 
     The automatic window covers TCA (t = 0) and the straight-line closest
-    approach of the states, ``t* = -(r . v) / |v|^2``, widened on both sides
-    by the straight-line half-window of :func:`straight_line_half_window`, doubled
-    until the rate at the edges is negligible (or, while the rate is 0
-    everywhere scanned, until an encounter appears). ``t*`` is clipped to
-    half the shorter orbital period ``P`` and the window is never wider than
-    ``P``, so no encounter of the next revolution is counted twice.
+    approach of the states, ``t* = -(r . v) / |v|^2``. It is widened on both
+    sides by :func:`straight_line_half_window`, doubled until the rate at the
+    edges is negligible (or, while the rate is 0 everywhere scanned, until an
+    encounter appears). ``t*`` is clipped to half the shorter orbital period
+    ``P`` and the window is never wider than ``P``, so no encounter of the next
+    revolution is counted twice.
 
     Raises
     ------
     ValueError
         If ``window`` is not finite with ``start < end``.
     PcConvergenceError
-        If the encounters in the window cannot be resolved.
+        If the encounters in the window cannot be resolved: they need more
+        detection points than allowed, the rate is significant where the screen
+        ruled it negligible, or it cannot be computed on the scan grid.
     """
     screened = partial(screen, rate)
     if window is not None:
@@ -188,15 +178,16 @@ def straight_line_closest_time(conjunction: Conjunction) -> float:
 
 
 def check_fallbacks(fallbacks: Sequence[tuple[float, float]], scan: RateScan) -> None:
-    """A check that the peak-overlap iteration did not fail where the rate may matter.
+    """A check that the peak-overlap iteration did not fail where the rate may
+    matter.
 
     A failure inside an encounter segment, or within one grid step of it, is
-    fatal whatever the mean-centred rate there (that rate is what the
-    iteration replaces, and with a large along-track uncertainty it can be
-    ~0 where the true rate is near its peak); points where the mean-centred
-    clearance is negligible never reach the iteration. Elsewhere, in the far tail,
-    a failure is fatal only if the mean-centred rate exceeds
-    :data:`FALLBACK_TOLERANCE` of the peak.
+    fatal whatever the mean-centred rate there. That rate is what the iteration
+    replaces, and with a large along-track uncertainty it can be ~0 where the
+    true rate is near its peak. Elsewhere, in the far tail, a failure is fatal
+    only if the mean-centred rate exceeds :data:`FALLBACK_TOLERANCE` of the
+    peak. (Points where the mean-centred clearance is negligible never reach the
+    iteration.)
 
     Raises
     ------

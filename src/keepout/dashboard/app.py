@@ -2,12 +2,11 @@
 ``streamlit run``.
 
 It reads the context from the environment
-(:func:`~keepout.dashboard.context.context_from_env`; the settings file is
-read again only once it has changed), opens the store the pages share
-(:func:`~keepout.dashboard.widgets.shared_store`, which checks it is at
-this keepout's schema), puts the context in ``st.session_state`` for the
-pages and runs the page chosen in the navigation, under the time the data
-are seen at. An error is shown as its message, and the page stops.
+(:func:`~keepout.dashboard.context.context_from_env`) and opens the store the
+pages share (:func:`~keepout.dashboard.widgets.shared_store`). It puts the
+context in ``st.session_state`` for the pages and runs the page chosen in the
+navigation, under the time the data are seen at. An error is shown as its
+message, and the page stops.
 """
 
 from __future__ import annotations
@@ -50,7 +49,7 @@ def _context() -> DashboardContext:
 def main() -> None:
     """Run the page chosen in the navigation, after the context and the
     time the data are seen at."""
-    st.set_page_config(page_title="keepout", layout="wide")
+    st.set_page_config(layout="wide")
     context = _context()
     st.session_state[CONTEXT_KEY] = context
     page = st.navigation(

@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import dataclasses
 from collections.abc import Sequence
-from typing import TYPE_CHECKING, Annotated, Final, NoReturn, TypeAlias
+from typing import TYPE_CHECKING, Annotated, Final, TypeAlias
 
 import typer
 
-from keepout.cli.extras import install_hint, missing_extra
+from keepout.cli.extras import install_hint
 from keepout.cli.options import CacheDir, JsonFlag, Workers
-from keepout.cli.output import JsonOut, fail, progress, show, table
+from keepout.cli.output import JsonOut, fail, needing_extra, progress, show, table
 
 if TYPE_CHECKING:
     from rich.table import Table
@@ -61,11 +61,11 @@ def validate_command(
     from keepout.validation.cases import load_all, load_monte_carlo_cases
     from keepout.validation.evaluation import evaluate, summarise
 
-    try:
-        with progress("Reading CARA's cases (downloaded on first use)"):
-            cases = (load_monte_carlo_cases if monte_carlo else load_all)(cache_dir)
-    except ModuleNotFoundError as exc:
-        _without_extra(exc)
+    with (
+        needing_extra(_VALIDATION_MODULES, VALIDATION_HINT),
+        progress("Reading CARA's cases (downloaded on first use)"),
+    ):
+        cases = (load_monte_carlo_cases if monte_carlo else load_all)(cache_dir)
     with progress(f"Running {len(cases)} validation cases"):
         outcomes = evaluate(cases, workers=workers)
     summary = summarise(outcomes)
@@ -92,19 +92,6 @@ def validate_command(
     )
     if failed:
         fail(f"{len(failed)} of {len(outcomes)} comparisons failed")
-
-
-def _without_extra(exc: ModuleNotFoundError) -> NoReturn:
-    """The end of a command lacking the extra: :data:`VALIDATION_HINT` (status 1).
-
-    Raises
-    ------
-    ModuleNotFoundError
-        ``exc`` again, if it is not about a package of the extra.
-    """
-    if not missing_extra(exc, _VALIDATION_MODULES):
-        raise exc
-    fail(VALIDATION_HINT)
 
 
 def _name(outcome: Outcome) -> str:

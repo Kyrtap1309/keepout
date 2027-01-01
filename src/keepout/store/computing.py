@@ -82,7 +82,7 @@ def parsed_event(event_id: str, texts: Iterable[str]) -> ConjunctionEvent:
     CdmParseError
         If a text no longer parses (a store edited by hand).
     EventError
-        If the CDMs no longer make an event (likewise).
+        If the CDMs no longer make an event.
     """
     return ConjunctionEvent(event_id, tuple(parsed_cdm(text) for text in texts))
 

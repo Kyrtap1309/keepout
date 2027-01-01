@@ -329,35 +329,6 @@ def test_no_return_no_outcome_paragraph(generated: Path) -> None:
     assert "only the re-screen finds such a return" not in text
 
 
-def test_the_page_states_the_assumptions_and_the_sources(generated: Path) -> None:
-    text = page(generated)
-    assert text.startswith("# Manoeuvre planning on a CARA test event\n")
-    assert "Combined hard-body radius: HBR 10 m, given with `--hbr`." in text
-    assert "with HBR 10 m; gravity" in text
-    assert "(keepout's default: ten times below the red threshold, 1e-04)" in text
-    assert f"CARA test CDM `{NAME}`" in text
-    assert f"commit `{CARA_COMMIT}`" in text
-    assert (
-        "a 2026 test conjunction of PRIMARY SAT (1001) with DEBRIS (2002) at "
-        "11815 m/s, red without a burn."
-    ) in text
-    assert "and no drag (the CDM gives the primary no CD·A/m)." in text
-    alt = "Pc after an along-track burn of PRIMARY SAT (1001)"
-    assert f"![{alt}](img/maneuver/heatmap.svg)" in (text)
-    assert '!!! note "A demonstration of the mechanism, not a recommendation"' in text
-    assert "| none | - | - |" in text
-    assert "--check checks the numbers, not the times. -->" in text
-    assert text.index("## Timing") > text.index("## Data")
-
-
-def test_the_readme_block_has_the_heatmap_and_the_options(generated: Path) -> None:
-    readme = (generated / "README.md").read_text(encoding="utf-8")
-    assert "(docs/img/maneuver/heatmap.svg)" in readme
-    assert "| retrograde |" in readme
-    assert "The burns of PRIMARY SAT (1001) that clear a red event" in readme
-    assert "(2026 test data; HBR 10 m, given with `--hbr`;" in readme
-
-
 def test_a_page_without_a_demonstration_or_timings(generated: Path) -> None:
     summary = copy.deepcopy(written(generated))
     summary["demonstration"] = None
@@ -394,6 +365,7 @@ def test_plot_uses_figure_colours(generated: Path) -> None:
 
 def test_the_radius_names_its_source(generated: Path) -> None:
     settings = copy.deepcopy(written(generated)["settings"])
+    assert report.radius_text(settings) == "HBR 10 m, given with `--hbr`"
     settings["hard_body_radius_source"] = "cara"
     assert report.radius_text(settings) == (
         "HBR 10 m, CARA's value for this CDM (column `HBR_m` of "

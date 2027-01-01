@@ -41,16 +41,8 @@ def field_of(kind: SectionKind, keyword: str, value: Located) -> Field:
 class SectionBuilder:
     """A section being read: its fields so far, with where each was read.
 
-    :class:`~keepout.cdm.model.Section` checks the fields when built; a
-    repeated keyword is reported at its second value.
-
-    Parameters
-    ----------
-    kind
-        Kind of the section.
-    at
-        Where the section is in the message, for the error of an invalid
-        section; no location if ``None``.
+    ``at`` is where the section is in the message, for the error of an invalid
+    section; no location if ``None``.
     """
 
     __slots__ = ("_fields", "_places", "at", "kind")

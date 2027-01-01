@@ -1,17 +1,12 @@
 """Manoeuvre plans of stored events, and the computations of queued jobs.
 
-:func:`plan_stored` plans a stored event as it was at one of its CDMs. Its
-burns are re-screened against the store's copy of that CDM's catalog, if
-the CDM was made from one, or against a catalog given.
-:func:`cached_or_planned` gives the plan the store caches: the cached one,
-else one planned and cached. :func:`run_maneuver_job` is the same plan as the
-computation of a queued job (:mod:`keepout.store.worker`), and
-:func:`run_refresh_job` the computation of the Pc a stored event lacks
-(:func:`compute_missing`), in batches its worker writes as they come.
-:func:`run_job` runs either, by the job's kind.
+:func:`plan_stored` plans a stored event at one of its CDMs.
+:func:`cached_or_planned` gives the plan the store caches, or else plans it and
+caches it. :func:`run_job` is the computation of a queued job
+(:mod:`keepout.store.worker`), by its kind: a plan (:func:`run_maneuver_job`)
+or the Pc its event lacks (:func:`run_refresh_job`).
 
-The numerical libraries are imported when a plan is made, not with this
-module.
+The numerical libraries are imported when a plan is made, not with this module.
 """
 
 from __future__ import annotations
@@ -33,7 +28,7 @@ from keepout.store.computing import (
 )
 from keepout.store.db import open_store
 from keepout.store.models import JobKind
-from keepout.store.queries import cdms_of, oldest_first, pinned_in, require_events
+from keepout.store.queries import cached, cdms_of, pinned_in, require_events
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Sequence
@@ -72,8 +67,8 @@ def plan_stored(
     """The outcome of a stored event's burns, by
     :func:`~keepout.maneuver.plan_event`.
 
-    The event and its catalog are read at one CDM, in one read transaction.
-    A CDM ingested meanwhile is not planned.
+    The event and its catalog are read at one CDM, in one read transaction. A
+    CDM ingested meanwhile is not planned.
 
     Parameters
     ----------
@@ -117,9 +112,7 @@ def plan_stored(
         If the copy of the catalog is gone; the message names it.
     ChecksumMismatch
         If the copy of the catalog changed; the message names it.
-    KeepoutError
-        As :func:`~keepout.maneuver.plan_event`.
-    ValueError
+    KeepoutError, ValueError
         As :func:`~keepout.maneuver.plan_event`.
     """
     from keepout.maneuver import DEFAULT_BURN_GRID, outcome
@@ -180,15 +173,9 @@ def cached_or_planned(
     ------
     StoreError
         If there is no such event, or the cache cannot be read.
-    SourceUnavailable
-        If the copy of the catalog is gone; the message names it.
-    ChecksumMismatch
-        If the copy of the catalog changed; the message names it.
-    KeepoutError
-        As :func:`~keepout.maneuver.plan_event`.
-    ValueError
-        As :func:`~keepout.maneuver.plan_event`, or if a settings file
-        cannot hold ``settings`` (:func:`~keepout.store.codec.maneuver_key`).
+    SourceUnavailable, ChecksumMismatch, KeepoutError, ValueError
+        As :func:`plan_stored`; a ``ValueError`` also if a settings file cannot
+        hold ``settings`` (:func:`~keepout.store.codec.maneuver_key`).
     """
     cached = store.maneuver(event_id, settings)
     if cached is not None:
@@ -230,14 +217,8 @@ def run_maneuver_job(
     ------
     StoreError
         If the store cannot be opened or no longer holds the job's CDM.
-    SourceUnavailable
-        If the copy of the catalog is gone; the message names it.
-    ChecksumMismatch
-        If the copy of the catalog changed; the message names it.
-    KeepoutError
-        As :func:`~keepout.maneuver.plan_event`.
-    ValueError
-        As :func:`~keepout.maneuver.plan_event`.
+    SourceUnavailable, ChecksumMismatch, KeepoutError, ValueError
+        As :func:`plan_stored`.
     """
     from keepout.store.maneuver_codec import outcome_to_json
 
@@ -260,9 +241,7 @@ def compute_missing(
     ``settings`` as they are iterated, in batches
     (:func:`~keepout.store.computing.batches`); none is written.
 
-    The texts of the CDMs up to ``until`` (its ``MESSAGE_ID``) without a
-    result under ``key`` are read in one read transaction, and checked for
-    ``HBR`` before any Pc is computed, outside it.
+    The CDMs are checked for ``HBR`` before any Pc is computed.
 
     Parameters
     ----------
@@ -297,8 +276,10 @@ def compute_missing(
     """
     with store.read() as session:
         require_events(session, [event_id])
-        query = oldest_first(
-            select(models.Cdm.content), cdms_of(event_id, until=until), lacking=key
+        query = (
+            select(models.Cdm.content)
+            .where(cdms_of(event_id, until=until), ~cached(key))
+            .order_by(models.Cdm.creation_date, models.Cdm.message_id)
         )
         texts = session.scalars(query).all()
     cdms = [parsed_cdm(text) for text in texts]
@@ -314,10 +295,6 @@ def run_refresh_job(
     """The Pc observations a job's event lacks, as JSON, in batches: those of
     its CDMs up to the job's, computed with the job's settings
     (:func:`compute_missing`), not written.
-
-    The worker that runs it writes each batch as it comes
-    (:meth:`~keepout.store.jobs.JobQueue.save_partial`), but the Pc cached
-    meanwhile: a refresh stopped halfway keeps what it computed.
 
     Parameters
     ----------
@@ -339,11 +316,8 @@ def run_refresh_job(
     ------
     StoreError
         If the store cannot be opened or no longer holds the job's event.
-    HardBodyRadiusError
-        If the settings give no hard-body radius and a CDM lacks ``HBR``
-        (as :meth:`~keepout.store.Store.refresh` of given events).
-    CdmParseError
-        If a stored CDM no longer parses (a store edited by hand).
+    HardBodyRadiusError, CdmParseError
+        As :func:`compute_missing`.
     """
     with open_store(path, create=False) as store:
         computed = compute_missing(
@@ -385,12 +359,8 @@ def run_job(
 
     Raises
     ------
-    StoreError
+    StoreError, KeepoutError, ValueError
         As :func:`run_maneuver_job` and :func:`run_refresh_job`.
-    KeepoutError
-        As :func:`run_maneuver_job` and :func:`run_refresh_job`.
-    ValueError
-        As :func:`run_maneuver_job`.
     """
     match job.kind:
         case JobKind.MANEUVER:

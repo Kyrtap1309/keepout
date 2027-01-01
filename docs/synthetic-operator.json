@@ -265,7 +265,7 @@
       "level": "yellow",
       "action": "monitor",
       "notes": [
-        "2-D Pc assumptions questionable: the encounter lasts about 2.51e+03 s, 2.9% of the primary's orbital period (limit 1%); a 3-D Pc may differ",
+        "2-D Pc assumptions questionable: the encounter lasts about 2515 s, 2.9% of the primary's orbital period (limit 1%); a 3-D Pc may differ",
         "the covariances of primary (44476) and secondary (55841) are known only in position (zero velocity block): the 3-D methods need the velocity uncertainty, so the 2-D Pc is used"
       ]
     },

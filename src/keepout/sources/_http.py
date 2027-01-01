@@ -120,24 +120,16 @@ def network_errors(message: str) -> Generator[None]:
 
 
 def http_stream(url: str, sink: Sink) -> None:
-    """Download ``url`` into ``sink``, in chunks of :data:`CHUNK_SIZE` bytes.
+    """Download ``url`` into ``sink``, in chunks of :data:`CHUNK_SIZE` bytes,
+    for files too large to hold in memory at once.
 
-    For files too large to hold in memory at once. The request names keepout
-    in the ``User-Agent`` (:data:`USER_AGENT`). Redirects are followed; any
-    final status but 200 OK is an error, the success codes included, and
-    nothing is retried.
-
-    Parameters
-    ----------
-    url
-        What to download.
-    sink
-        Where the body goes.
+    Redirects are followed. Nothing is retried.
 
     Raises
     ------
     HttpStatusError
-        If the server answers with a status other than 200 OK.
+        If the server answers with a status other than 200 OK, the other
+        success codes included.
     SourceUnavailable
         On any other network or HTTP error, also one in the middle of the body.
     ValueError
@@ -199,14 +191,14 @@ def retrying(
     """``attempt()``, tried again after each of ``delays`` while it fails
     transiently.
 
-    A failure is transient if it is a
-    :class:`~keepout.errors.SourceUnavailable` other than an HTTP status (a
-    network error), or an HTTP 429 or 5xx status. ``attempt`` must start
-    afresh each time: a stream already written to cannot be retried. A
-    failure whose server asked to wait longer than the delay
-    (:attr:`~keepout.errors.HttpStatusError.retry_after`) is tried again
-    after that wait instead, at most :data:`MAX_RETRY_AFTER`. The waits are
-    ``sleep``'s, :func:`time.sleep` if ``None``.
+    A failure is transient if it is a network error (a
+    :class:`~keepout.errors.SourceUnavailable` other than an HTTP status), or
+    an HTTP 429 or 5xx status. ``attempt`` must start afresh each time: a
+    stream already written to cannot be retried. If the server asked to wait
+    longer than the delay
+    (:attr:`~keepout.errors.HttpStatusError.retry_after`), the wait is that
+    long, at most :data:`MAX_RETRY_AFTER`. ``sleep`` waits; :func:`time.sleep`
+    if ``None``.
 
     Raises
     ------
@@ -241,24 +233,13 @@ and :class:`~keepout.errors.SourceUnavailable` for other failures, like
 
 
 def http_download(url: str, *, retry_delays: Sequence[float] = RETRY_DELAYS) -> bytes:
-    """The body at ``url``, downloaded as :func:`http_stream` does.
-
-    A download that fails on the network or with a server error is tried
-    again (:func:`retrying`).
-
-    Parameters
-    ----------
-    url
-        What to download.
-    retry_delays
-        Seconds waited before each new attempt.
+    """The body at ``url``, downloaded as :func:`http_stream` does, but tried
+    again after a network or server error (:func:`retrying`).
 
     Raises
     ------
-    HttpStatusError
-        If the server answers with a status other than 200 OK.
-    SourceUnavailable
-        On any other network or HTTP error.
+    HttpStatusError, SourceUnavailable, ValueError
+        As :func:`http_stream`.
     """
 
     def attempt() -> bytes:

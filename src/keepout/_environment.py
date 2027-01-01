@@ -60,9 +60,9 @@ def dubious_years_ignored() -> Generator[None]:
     """ERFA's "dubious year" warning ignored, and only it.
 
     ERFA calls a UTC year "dubious" outside its leap-second table, e.g. more
-    than about five years past the table's release: the UTC-TAI offset is
-    extrapolated there, but a time such as ``--before 2030-01-01`` is
-    exact enough for a command line or a dashboard.
+    than about five years past the table's release. The UTC-TAI offset is
+    extrapolated there, and a time such as ``--before 2030-01-01`` is exact
+    enough for a command line or a dashboard.
     """
     from erfa import ErfaWarning
 

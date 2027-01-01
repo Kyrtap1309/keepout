@@ -1,14 +1,11 @@
 """CCSDS NDM/XML documents: parsing, navigating and writing.
 
-The message readers (:mod:`keepout.cdm.xml`, :mod:`keepout.omm.xml`) parse a
-document with :func:`parse` and walk it with :func:`local`, :func:`single`,
-:func:`leaves` and :func:`values`, which ignore namespaces, so messages with
-or without the ``ndm:`` namespace read alike. ``<USER_DEFINED
-parameter="NAME">`` is the keyword ``USER_DEFINED_NAME``, as in KVN.
-DOCTYPE declarations are refused: CCSDS messages never need them, and
-refusing them rules out entity-expansion attacks. Errors are raised as the
-parse error of the message family (:class:`~keepout.ccsds.message.Family`:
-:class:`~keepout.errors.CdmParseError`, :class:`~keepout.errors.OmmParseError`).
+The functions ignore namespaces, so messages with or without the ``ndm:``
+namespace read alike. ``<USER_DEFINED parameter="NAME">`` is the keyword
+``USER_DEFINED_NAME``, as in KVN. Errors are those of the message family
+(:class:`~keepout.ccsds.message.Family`). In the functions' arguments,
+``path`` is an element's path and ``record`` the position of the message in
+its document, both for the errors.
 """
 
 from __future__ import annotations
@@ -45,17 +42,8 @@ _NOT_XML: Final = re.compile("[^\t\n\r\x20-퟿-�\U00010000-\U0010ffff]")
 def parse(text: str, family: Family) -> ElementTree.Element:
     """The root element of an XML document.
 
-    Parameters
-    ----------
-    text
-        The document.
-    family
-        The message family.
-
-    Returns
-    -------
-    xml.etree.ElementTree.Element
-        The root element.
+    DOCTYPE declarations are refused: CCSDS messages never need them, and
+    refusing them rules out entity-expansion attacks.
 
     Raises
     ------
@@ -75,18 +63,7 @@ def parse(text: str, family: Family) -> ElementTree.Element:
 
 
 def local(tag: str) -> str:
-    """An element's name without its namespace.
-
-    Parameters
-    ----------
-    tag
-        An element's tag, e.g. ``{urn:ccsds:schema:ndmxml}cdm``.
-
-    Returns
-    -------
-    str
-        The name without its ``{namespace}`` prefix.
-    """
+    """The name in an element's ``tag``, without its ``{namespace}`` prefix."""
     return tag.rsplit("}", 1)[-1]
 
 
@@ -98,25 +75,7 @@ def single(
     *,
     record: int | None = None,
 ) -> tuple[ElementTree.Element, str]:
-    """The one child of ``parent`` named ``name``, and its path.
-
-    Parameters
-    ----------
-    parent
-        The element.
-    name
-        Local name of the child.
-    path
-        Element path of ``parent``, for errors.
-    family
-        The message family.
-    record
-        Position of the message in its document, for errors.
-
-    Returns
-    -------
-    tuple[xml.etree.ElementTree.Element, str]
-        The child and its path.
+    """The one child of ``parent`` with the local name ``name``, and its path.
 
     Raises
     ------
@@ -137,23 +96,11 @@ def single(
 def leaves(
     element: ElementTree.Element, path: str, groups: Collection[str] = ()
 ) -> Iterator[tuple[ElementTree.Element, str]]:
-    """The elements without children inside ``element``, in document order,
-    with their paths.
+    """The elements without children inside ``element``, in document order, with
+    their paths.
 
-    Parameters
-    ----------
-    element
-        The element.
-    path
-        Its element path.
-    groups
-        Names of grouping elements: they are walked into, never yielded,
-        even when empty.
-
-    Yields
-    ------
-    tuple[xml.etree.ElementTree.Element, str]
-        Each element without children and its path.
+    Elements named in ``groups`` are walked into and never yielded, even when
+    empty.
     """
     for child in element:
         name = local(child.tag)
@@ -173,22 +120,6 @@ def keyword(
 ) -> str:
     """The keyword an element holds: its name, ``USER_DEFINED_NAME`` for
     ``<USER_DEFINED parameter="NAME">``.
-
-    Parameters
-    ----------
-    leaf
-        The element.
-    path
-        Its element path, for errors.
-    family
-        The message family.
-    record
-        Position of the message in its document, for errors.
-
-    Returns
-    -------
-    str
-        The element's keyword.
 
     Raises
     ------
@@ -215,29 +146,11 @@ def values(
     *,
     record: int | None = None,
 ) -> Iterator[tuple[str, Located]]:
-    """The keyword and value of each element without children inside
-    ``element`` (see :func:`leaves`), in document order.
+    """The keyword and value of each element without children inside ``element``
+    (see :func:`leaves`), in document order.
 
     Each value is the element's text without surrounding blanks, with its
     ``units`` attribute and element path.
-
-    Parameters
-    ----------
-    element
-        The element.
-    path
-        Its element path.
-    family
-        The message family.
-    groups
-        Names of grouping elements, walked into even when empty.
-    record
-        Position of the message in its document, for errors.
-
-    Yields
-    ------
-    tuple[str, Located]
-        Each keyword and its value.
 
     Raises
     ------
@@ -260,30 +173,10 @@ def add_leaf(
     keyword: str | None = None,
     attributes: dict[str, str] | None = None,
 ) -> ElementTree.Element:
-    """A new last child holding ``text``, with a ``units`` attribute if
-    ``unit`` is given.
+    """A new last child ``tag`` of ``parent`` holding ``text``.
 
-    Parameters
-    ----------
-    parent
-        The element to append to.
-    tag
-        Name of the new element.
-    text
-        Its text.
-    unit
-        Its ``units`` attribute, or None for none.
-    family
-        The message family.
-    keyword
-        Keyword the element holds, for errors; ``tag`` if not given.
-    attributes
-        Further attributes of the new element.
-
-    Returns
-    -------
-    xml.etree.ElementTree.Element
-        The new element.
+    ``unit`` is its ``units`` attribute, if given; ``keyword`` is the keyword it
+    holds, for errors (``tag`` if not given).
 
     Raises
     ------
@@ -302,16 +195,7 @@ def add_leaf(
 
 
 def check_text(text: str, family: Family, keyword: str) -> None:
-    """A check that XML 1.0 can hold ``text``.
-
-    Parameters
-    ----------
-    text
-        Text of an element or attribute.
-    family
-        The message family.
-    keyword
-        Keyword the text belongs to, for the error.
+    """A check that XML 1.0 can hold ``text``, a value of ``keyword``.
 
     Raises
     ------
@@ -324,20 +208,8 @@ def check_text(text: str, family: Family, keyword: str) -> None:
 
 
 def tostring(root: ElementTree.Element) -> str:
-    """A document of ``root``: an XML declaration and the elements indented.
-
-    ``root`` is indented in place.
-
-    Parameters
-    ----------
-    root
-        The document's root element.
-
-    Returns
-    -------
-    str
-        The document's text.
-    """
+    """The document of ``root``: an XML declaration and the elements, which are
+    indented in place."""
     ElementTree.indent(root)
     declaration = '<?xml version="1.0" encoding="UTF-8"?>\n'
     return declaration + ElementTree.tostring(root, encoding="unicode") + "\n"

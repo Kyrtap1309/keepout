@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final
 
 from keepout._defaults import DECISION_POINT
-from keepout._text import days_text, pc_text
+from keepout._text import DIAGNOSTIC, days_text, pc_text
 from keepout._types import OrderedEnum
 from keepout._validation import require_positive
 from keepout.risk.observation import PC_FLOOR, PcObservation
@@ -133,7 +133,7 @@ def _with_qualifiers(text: str, point: TrendPoint) -> str:
 def _concerns(point: TrendPoint) -> list[str]:
     """What makes the latest Pc less than a reliable estimate."""
     observation = point.observation
-    concerns = [f"diagnostic: {note}" for note in observation.diagnostics]
+    concerns = [f"{DIAGNOSTIC}{note}" for note in observation.diagnostics]
     if observation.kind == "upper_bound":
         concerns.append("the Pc is an upper bound, not an estimate")
     return concerns
@@ -199,11 +199,6 @@ def decide(
     config
         How long before TCA a red event is to be manoeuvred; by default two
         days (see :class:`DecisionConfig`).
-
-    Returns
-    -------
-    Decision
-        The recommended action and the reasons for it.
     """
     latest = trend.latest_observation
     if latest is None:

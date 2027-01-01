@@ -65,7 +65,8 @@ class Assessment(NamedTuple):
 def auto(conjunction: Conjunction) -> tuple[PcResult, Assessment]:
     """The automatic choice: the chosen method's result and its assessment.
 
-    The rules are those of :func:`~keepout.pc.compute_pc`, numbered alike.
+    The rules are those of "Choosing a method" in ``docs/pc-3d.md``, numbered
+    alike.
 
     Raises
     ------
@@ -183,10 +184,9 @@ def assess(conjunction: Conjunction) -> Assessment:
 def applicability(conjunction: Conjunction, duration: float) -> tuple[str, ...]:
     """Warnings about the assumptions behind 2-D Pc for this conjunction.
 
-    Both hold whether or not the covariances are known: the closest-approach
-    offset does not depend on them, and with a covariance unknown the
-    duration from the known one alone is a lower bound on the true duration,
-    so a duration warning is still valid.
+    They hold with a covariance unknown too. The closest-approach offset does
+    not depend on the covariances, and the duration from the known one alone is
+    a lower bound on the true duration.
 
     Parameters
     ----------
@@ -206,7 +206,7 @@ def applicability(conjunction: Conjunction, duration: float) -> tuple[str, ...]:
         lasts = "at least about" if conjunction.unknown_covariance else "about"
         warnings.append(
             f"2-D Pc assumptions questionable: the encounter lasts {lasts} "
-            f"{duration:.3g} s, {100.0 * fraction:.2g}% of the primary's "
+            f"{duration:.0f} s, {100.0 * fraction:.2g}% of the primary's "
             f"orbital period (limit {100.0 * DURATION_LIMIT:g}%); a 3-D Pc may "
             "differ"
         )

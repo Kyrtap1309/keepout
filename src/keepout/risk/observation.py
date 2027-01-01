@@ -4,21 +4,21 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Final, Literal, TypeAlias
+from typing import Final, Literal, TypeAlias, get_args
 
 from keepout._validation import require_choice, require_probability
-from keepout.pc.result import RESULT_KINDS, Method, PcResult, ResultKind
+from keepout.pc.result import Method, PcResult, ResultKind
 
 __all__ = ["PC_FLOOR", "PC_KINDS", "PcKind", "PcObservation"]
 
-PcKind: TypeAlias = ResultKind | Literal["below_floor"]
+PcKind: TypeAlias = Literal[ResultKind, "below_floor"]
 """What a Pc value means: a :data:`~keepout.pc.ResultKind` (an
 ``"estimate"`` of the probability, or an ``"upper_bound"``: a maximum Pc,
 used when a covariance is unknown); or ``"below_floor"``, when the source
 reports only that the probability is at most the value given (ESA's Kelvins
 data floors log10 Pc at -30)."""
 
-PC_KINDS: Final[tuple[PcKind, ...]] = (*RESULT_KINDS, "below_floor")
+PC_KINDS: Final[tuple[PcKind, ...]] = get_args(PcKind)
 """Every :data:`PcKind`."""
 
 PC_FLOOR: Final = 1e-30
@@ -156,11 +156,6 @@ class PcObservation:
             Whether the message gives an object's covariance as assumed.
         notes
             Diagnostics of the message, after the result's.
-
-        Returns
-        -------
-        PcObservation
-            The observation, its value and kind taken from ``result``.
         """
         return cls(
             time_to_tca=time_to_tca,

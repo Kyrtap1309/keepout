@@ -2,23 +2,16 @@
 
 A :class:`ScreeningVolume` is an ellipsoid centred on the primary with its
 semi-axes along the primary's radial, transverse and normal (RTN)
-directions; a sphere is the case of three equal semi-axes. A secondary is
-inside when its position relative to the primary, in the primary's RTN
-frame (:func:`keepout.frames.relative_position_rtn`), satisfies
+directions. A secondary is inside when its position relative to the primary
+in that frame (:func:`keepout.frames.relative_position_rtn`) satisfies
 ``(R/a)^2 + (T/b)^2 + (N/c)^2 <= 1``.
-
-Presets:
-
-* :data:`DEFAULT_VOLUME`: a 5 km sphere, the threshold of CelesTrak's
-  SOCRATES reports.
-* :meth:`ScreeningVolume.nasa_gp_data`: a 10 km sphere, the miss distance
-  NASA finds necessary on GP (SGP4) data.
-* :meth:`ScreeningVolume.sfs_handbook`: the volume USSPACECOM screens the
-  primary's orbit regime with (:class:`SfsRegime`).
 
 Where the volume depends on the primary, screening takes a
 :data:`VolumeRule` (such as ``ScreeningVolume.sfs_handbook`` itself) and
 resolves it per primary with :func:`volume_for`.
+
+The guide: ``docs/screening.md`` ("Screening volumes") for the presets, their
+sources and the choices the handbook's table leaves open.
 """
 
 from __future__ import annotations
@@ -121,17 +114,8 @@ class ScreeningVolume:
 
     @classmethod
     def nasa_gp_data(cls) -> ScreeningVolume:
-        """A 10 km sphere: the miss distance needed on GP (SGP4) data.
-
-        NASA's analysis of screenings on GP data (TLE/OMM propagated with
-        SGP4) against screenings on precision orbits finds that a miss
-        distance threshold of about 10 km is needed to catch 95 % of the
-        high-Pc events, because of the errors of GP data.
-
-        Returns
-        -------
-        ScreeningVolume
-            A sphere of radius 10 km.
+        """A 10 km sphere: the miss distance NASA finds necessary on GP (SGP4) data
+        to catch 95 % of the high-Pc events.
 
         References
         ----------
@@ -147,18 +131,10 @@ class ScreeningVolume:
     def sfs_handbook(cls, primary: Omm) -> ScreeningVolume:
         """The volume USSPACECOM screens the primary's orbit regime with.
 
-        The regime is :func:`sfs_regime` of the primary's mean elements; the
-        volume is :data:`SFS_HANDBOOK_VOLUMES` of it: Table 3 ("HAC screening
-        volumes") of the Spaceflight Safety Handbook. The table gives radial,
-        in-track and cross-track sizes without saying whether they are
-        semi-axes or full extents; keepout reads them as semi-axes (the
-        larger volume of the two readings, so no approach the handbook would
-        report is missed). The table's LEO rows are covariance screenings,
-        for which 18 SDS builds a joint volume from both objects'
-        time-varying covariances; a GP catalog has no covariance, so keepout
-        uses the rows' sizes as a fixed ellipsoid. A primary outside every
-        regime of the table gets the deep-space volume, which the table
-        labels "GEO/HEO/MEO".
+        It is :data:`SFS_HANDBOOK_VOLUMES` of :func:`sfs_regime`: Table 3 ("HAC
+        screening volumes") of the Spaceflight Safety Handbook, its sizes read as
+        semi-axes of a fixed ellipsoid. A primary outside every regime of the table
+        gets the deep-space volume.
 
         This method is itself a :data:`VolumeRule`: pass
         ``ScreeningVolume.sfs_handbook`` to screening to choose per primary.
@@ -195,9 +171,8 @@ class ScreeningVolume:
 
     @property
     def bounding_radius(self) -> float:
-        """Radius [m] of the smallest sphere around the primary that holds
-        the volume: its largest semi-axis. Whatever the primary's attitude
-        of RTN, no point farther than this is inside."""
+        """Radius [m] of the smallest sphere around the primary that holds the
+        volume: its largest semi-axis."""
         return max(self.radial, self.transverse, self.normal)
 
     @property
@@ -236,8 +211,7 @@ class ScreeningVolume:
     ) -> BoolArray:
         """Whether secondaries lie in the volume around a primary.
 
-        ``contains(relative_position_rtn(r, v, r_secondary))``: the inputs
-        broadcast as in :func:`keepout.frames.relative_position_rtn`, so
+        The inputs broadcast as in :func:`keepout.frames.relative_position_rtn`, so
         many pairs and times are tested at once.
 
         Parameters
@@ -407,24 +381,17 @@ the table get the deep-space volume."""
 def sfs_regime(primary: Omm) -> SfsRegime:
     """The regime of Table 3 an element set belongs to.
 
-    Perigee altitude and period are those SGP4 itself derives from the
-    elements: its un-Kozai'd (Brouwer) semi-major axis and mean motion, and
-    the WGS 72 constants it uses (``Satrec.altp``, ``Satrec.a``,
-    ``Satrec.xke``; ``Satrec.no`` is the element set's Kozai mean motion,
-    not SGP4's). A two-body reading of the Kozai mean motion would give
-    perigees a few kilometres off (-3 to +6 km in LEO on the public catalog
-    of October 2026) and periods a few seconds off (3 s at GEO), enough to
-    move some orbits across a regime boundary.
+    Perigee altitude and period are those SGP4 itself derives from the elements:
+    its un-Kozai'd (Brouwer) semi-major axis and mean motion, and the WGS 72
+    constants it uses. A two-body reading of the element set's (Kozai) mean
+    motion would give perigees a few kilometres off (-3 to +6 km in LEO on the
+    public catalog of October 2026) and periods a few seconds off (3 s at GEO),
+    enough to move some orbits across a regime boundary.
 
     Parameters
     ----------
     primary
         Element set of the primary.
-
-    Returns
-    -------
-    SfsRegime
-        The regime of the element set.
 
     Raises
     ------

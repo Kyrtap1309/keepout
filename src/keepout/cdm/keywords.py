@@ -1,12 +1,10 @@
 """CCSDS CDM keyword table.
 
-Covers every keyword of CCSDS 508.0-B-1 plus ``HBR`` and the header's
-``CONJUNCTION_ID`` (CDM 2.0 / TraCSS). For
-each keyword the table gives its value type, the canonical CCSDS unit, the
-factor converting the file value to SI and the NDM/XML group it lives in;
-values are converted by :func:`keepout.ccsds.keywords.parse_value` and
-:func:`~keepout.ccsds.keywords.format_value`. Keywords not in the table (CDM
-2.0 additions, ``USER_DEFINED_*``) are kept as text by the model.
+It has every keyword of CCSDS 508.0-B-1, plus ``HBR`` and the header's
+``CONJUNCTION_ID`` (CDM 2.0 / TraCSS). For each it gives a
+:class:`~keepout.ccsds.keywords.Keyword`: value type, CCSDS unit, factor to
+SI and NDM/XML group. Keywords not in the table (CDM 2.0 additions,
+``USER_DEFINED_*``) are kept as text by the model.
 """
 
 from __future__ import annotations
@@ -125,11 +123,6 @@ def covariance_entries(dimension: int) -> tuple[tuple[str, int, int], ...]:
     dimension
         Block size, 1 to 9 (6 = position-velocity, 9 = with drag/SRP/thrust).
 
-    Returns
-    -------
-    tuple[tuple[str, int, int], ...]
-        Each keyword with its row and column.
-
     Raises
     ------
     ValueError
@@ -172,11 +165,6 @@ def covariance_names(dimension: int) -> tuple[str, ...]:
     ----------
     dimension
         Block size, 1 to 9.
-
-    Returns
-    -------
-    tuple of str
-        The keywords, row by row.
     """
     return tuple(name for name, _, _ in covariance_entries(dimension))
 

@@ -32,6 +32,7 @@ from benchmark_runs import (
     Comparison,
     Side,
     TimingFailed,
+    add_compare_options,
     alternate,
     cpu_cells,
     cpu_change,
@@ -71,13 +72,6 @@ LIST_TARGET: Final = 1.0
 
 EVENT_TARGET: Final = 2.0
 """The event page must take less than this [s]."""
-
-COMPARE_REPEAT: Final = 5
-"""Timing processes per tree of ``compare`` unless told otherwise (median)."""
-
-THRESHOLD: Final = 0.2
-"""``compare`` fails when this tree's median CPU time of a read exceeds the
-base's by more than this fraction, unless told otherwise."""
 
 DIGITS: Final = 3
 """Decimals of the times [s] the tool prints."""
@@ -329,13 +323,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         parents=[store],
         help="compare this tree's dashboard reads with another tree's",
     )
-    comparing.add_argument(
-        "--base-python",
-        required=True,
-        help="Python of the base tree's environment (with its keepout)",
-    )
-    comparing.add_argument("--repeat", type=positive, default=COMPARE_REPEAT)
-    comparing.add_argument("--threshold", type=float, default=THRESHOLD)
+    add_compare_options(comparing)
     args = parser.parse_args(argv)
     size = StoreSize(events=args.events, cdms=args.cdms, seed=args.seed)
     if args.command == "compare":

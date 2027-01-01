@@ -8,20 +8,16 @@ which the secondary's centre enters the hard-body sphere around the primary
                N(R n; r_rel, A) * nu(n),
     nu(n) = sigma / sqrt(2 pi) * [exp(-x^2) - sqrt(pi) x erfc(x)],
 
-with ``n`` the unit normal, ``R`` the combined hard-body radius, the
-relative position mean ``r_rel`` and covariance ``A`` and the
-conditional relative-velocity statistics (``sigma``, ``x``) taken from a
-first-order expansion of two-body motion in equinoctial elements. The
-expansion is centred not on the mean orbits but on the states at the peak
-overlap of the two position densities, found by iteration at each time
-(sec. VII.B).
+with ``n`` the unit normal, ``R`` the combined hard-body radius, ``r_rel``
+and ``A`` the mean and covariance of the relative position, and ``sigma``
+and ``x`` from the relative velocity conditioned on the position.
 
-``Nc`` counts every entry into the hard-body sphere, so it is an upper bound
-on Pc, the probability of at least one entry. For a single, short encounter
-(a straight-line pass, each sample entering at most once) the two agree. For
-several encounters in the window, or a long or zero-relative-velocity
-encounter in which a sample can leave and re-enter, ``Nc`` exceeds Pc; a
-diagnostic says so.
+``Nc`` counts every entry into the sphere, so it is an upper bound on Pc,
+the probability of at least one. The two agree for a single, short
+encounter.
+
+The guide: ``docs/pc-3d.md`` ("Hall 3D-Nc"), with the expansion, the
+quadratures and the window.
 """
 
 from __future__ import annotations
@@ -177,10 +173,7 @@ def hall3d_over_scan(
     """Hall's 3D-Nc over an encounter scan.
 
     The core of :func:`hall3d`, without its argument checks: for
-    :func:`~keepout.pc.compute_pc`, which has already scanned the rate. A
-    long encounter only adds the note that Nc counts
-    repeated entries (the duration itself is in ``compute_pc``'s
-    applicability warning).
+    :func:`~keepout.pc.compute_pc`, which has already scanned the rate.
 
     Parameters
     ----------
@@ -191,11 +184,6 @@ def hall3d_over_scan(
         :func:`~keepout.pc.compute_pc`.
     rtol
         Relative tolerance of the time integral, as for :func:`hall3d`.
-
-    Returns
-    -------
-    PcResult
-        Hall's 3D-Nc Pc.
 
     Raises
     ------
@@ -236,9 +224,9 @@ def hall3d_over_scan(
 def _floor_notes(rate: CollisionRate) -> list[str]:
     """Where :data:`~keepout.pc._plane.SIGMA_FLOOR` raised the combined covariance.
 
-    As in the 2-D methods, an object whose position covariance is zero is
-    perfectly known (only an all-zero 6x6 CDM covariance means unknown), and
-    only the floor on the combined covariance is reported.
+    An object whose position covariance is zero is perfectly known, as in the
+    2-D methods (only an all-zero 6x6 CDM covariance means unknown), and gets no
+    note of its own.
     """
     if rate.smallest_floored_variance < rate.floor_variance:
         return [

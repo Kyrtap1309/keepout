@@ -1,10 +1,9 @@
 """CCSDS keyword values shared by the message formats: typing and units.
 
 A :class:`Keyword` says how one keyword of a CCSDS message (CDM, OMM) is
-typed, converted to SI and grouped in NDM/XML; :func:`parse_value` and
-:func:`format_value` convert its value between message text and Python, so
-the message value is recovered exactly when it is written back. Epochs are
-read and written by :mod:`keepout.ccsds.epochs`.
+typed, converted to SI and grouped in NDM/XML. :func:`parse_value` and
+:func:`format_value` convert its value between message text and Python. A
+value read from a message is written back exactly.
 """
 
 from __future__ import annotations
@@ -66,37 +65,15 @@ _REAL: Final = re.compile(r"^[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+
 
 
 def normalize_unit(unit: str) -> str:
-    """Canonical form for comparing units: lower case, no spaces, ``**`` or ``^``.
-
-    Parameters
-    ----------
-    unit
-        Unit text as written in a message.
-
-    Returns
-    -------
-    str
-        The unit in canonical form.
-    """
+    """Canonical form for comparing units: lower case, without spaces, ``**`` or
+    ``^``."""
     return unit.strip().lower().replace(" ", "").replace("**", "").replace("^", "")
 
 
 def parse_value(keyword: Keyword, text: str, unit: str | None) -> FieldValue:
-    """The Python value, in SI, of a value from a message.
+    """The Python value, in SI, of a message's value text.
 
-    Parameters
-    ----------
-    keyword
-        Table entry of the keyword.
-    text
-        Value text, without the unit.
-    unit
-        Unit given in the message, if any.
-
-    Returns
-    -------
-    FieldValue
-        The value, in SI units for a number.
+    ``unit`` is the unit given in the message, if any.
 
     Raises
     ------
@@ -146,19 +123,7 @@ def _check_unit(keyword: Keyword, unit: str | None) -> None:
 
 
 def format_value(keyword: Keyword, value: FieldValue) -> tuple[str, str | None]:
-    """The message text and unit of a stored value.
-
-    Parameters
-    ----------
-    keyword
-        Table entry of the keyword.
-    value
-        Stored (SI) value.
-
-    Returns
-    -------
-    tuple[str, str | None]
-        The value's text and its unit, or None if the keyword has none.
+    """The message text of a stored (SI) value, and its unit or None.
 
     Raises
     ------
@@ -186,32 +151,21 @@ _SIGNIFICANT: Final = tuple(f".{digits}g" for digits in range(1, 18))
 
 
 def message_number(value: float, scale: float) -> float:
-    """The number :func:`format_value` writes for a stored value, in message units.
+    """The number :func:`format_value` writes for a stored (SI) value, in message
+    units; ``scale`` is the keyword's :attr:`Keyword.scale`.
 
     It is the shortest decimal that :func:`parse_value` scales back to
-    ``value`` exactly, if there is one: ``value / scale`` itself may have
-    spurious digits (6535.677249 km is 6535677.249 m, and dividing by 1000
-    gives the neighbouring double 6535.677248999999); the shortest decimal is
-    the one the message had. Reading the written text gives this number back.
+    ``value`` exactly, if there is one. ``value / scale`` itself may have
+    spurious digits: 6535.677249 km is 6535677.249 m, and dividing by 1000
+    gives the neighbouring double 6535.677248999999. The shortest decimal is the
+    one the message had, so a value read from a message always comes back
+    exactly.
 
-    A value read from a message always comes back exactly. Other values
-    (computed ones) may have no decimal that scales back to them; then
-    ``value / scale`` is written, which scales back to within 1 ulp of
-    ``value`` (a neighbouring double, for a few values in a hundred at
-    scale 1000), unless ``value / scale`` is so small it is subnormal
-    (below about 2.2e-308) and has fewer significant bits.
-
-    Parameters
-    ----------
-    value
-        Stored (SI) value.
-    scale
-        Factor converting the message value to SI (:attr:`Keyword.scale`).
-
-    Returns
-    -------
-    float
-        The value in the message's unit.
+    Other values (computed ones) may have no decimal that scales back to them.
+    Then ``value / scale`` is written, which scales back to within 1 ulp of
+    ``value`` (a neighbouring double, for a few values in a hundred at scale
+    1000). The exception is a subnormal ``value / scale`` (below about
+    2.2e-308), which has fewer significant bits.
     """
     if scale == 1.0:
         # The shortest decimal that reads back as ``value`` is its repr.

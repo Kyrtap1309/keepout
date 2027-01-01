@@ -1,24 +1,12 @@
 """The fleet of a synthetic operator: its satellites, read from a TOML file.
 
 A fleet file names the satellites the operator protects, by catalog number,
-with what GP data does not say about them: each satellite's hard-body
-radius and whether it can manoeuvre, and the radius assumed for every
-other (catalog) object. Their element sets come from the catalog they are
-screened against. For example::
+with what GP data does not say about them: each satellite's hard-body radius
+and whether it can manoeuvre. It also gives the radius assumed for every other
+(catalog) object. Their element sets come from the catalog they are screened
+against. :func:`load_fleet` reads a file, :func:`read_fleet` its text.
 
-    # Radius assumed for every catalog object [m].
-    catalog_hard_body_radius = 1.0
-
-    [[satellites]]
-    catalog_number = 25544
-    name = "ISS"              # optional; else the element set's OBJECT_NAME
-    hard_body_radius = 50.0   # radius of a sphere enclosing it [m]
-    maneuverable = true
-
-Every key but ``name`` is required and no other key is allowed, so a typo
-is an error, not a silent default: a hard-body radius changes every Pc.
-:func:`load_fleet` reads a file, :func:`read_fleet` its text; both raise
-:class:`~keepout.errors.FleetError` naming the satellite and key at fault.
+The guide, with an example of the file: ``docs/synthetic.md``.
 """
 
 from __future__ import annotations
@@ -29,12 +17,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
-from keepout._validation import (
-    is_number,
-    is_single_line,
-    non_negative_float,
-    positive_float,
-)
+from keepout._json import boolean, integer, number, text
+from keepout._validation import is_single_line, non_negative_float, positive_float
 from keepout.errors import FleetError
 from keepout.omm.model import MAX_CATALOG_NUMBER
 
@@ -159,11 +143,6 @@ class Fleet:
         ----------
         catalog_number
             NORAD catalog number of the satellite.
-
-        Returns
-        -------
-        FleetSatellite or None
-            The satellite, or ``None``.
         """
         for satellite in self.satellites:
             if satellite.catalog_number == catalog_number:
@@ -190,13 +169,6 @@ def _keys(table: Mapping[str, object], allowed: frozenset[str], where: str) -> N
         raise FleetError(f"{where}missing key(s) {', '.join(missing)}")
 
 
-def _number(table: Mapping[str, object], key: str, where: str) -> float:
-    value = table[key]
-    if not is_number(value):
-        raise FleetError(f"{where}{key} must be a number, got {value!r}")
-    return float(value)
-
-
 def _satellite(item: object, where: str) -> FleetSatellite:
     """The satellite of one ``[[satellites]]`` table.
 
@@ -209,36 +181,32 @@ def _satellite(item: object, where: str) -> FleetSatellite:
     if not isinstance(item, dict):
         raise FleetError(f"{where}must be a table, got {item!r}")
     _keys(item, SATELLITE_KEYS, where)
-    number = item["catalog_number"]
-    if isinstance(number, bool) or not isinstance(number, int):
-        raise FleetError(f"{where}catalog_number must be an integer, got {number!r}")
-    maneuverable = item["maneuverable"]
-    if not isinstance(maneuverable, bool):
-        raise FleetError(
-            f"{where}maneuverable must be true or false, got {maneuverable!r}"
-        )
+    catalog_number = integer(
+        item["catalog_number"], f"{where}catalog_number", error=FleetError
+    )
+    maneuverable = boolean(
+        item["maneuverable"], f"{where}maneuverable", error=FleetError
+    )
     name = item.get("name")
-    if name is not None and not isinstance(name, str):
-        raise FleetError(f"{where}name must be a string, got {name!r}")
-    radius = _number(item, "hard_body_radius", where)
+    if name is not None:
+        name = text(name, f"{where}name", error=FleetError)
+    radius = number(
+        item["hard_body_radius"], f"{where}hard_body_radius", error=FleetError
+    )
     try:
-        return FleetSatellite(number, radius, maneuverable, name)
+        return FleetSatellite(catalog_number, radius, maneuverable, name)
     except ValueError as exc:
         raise FleetError(f"{where}{exc}") from exc
 
 
 def read_fleet(text: str) -> Fleet:
-    """The fleet of a fleet file's text (TOML; see the module's description).
+    """The fleet of a fleet file's text: TOML with the keys :data:`FLEET_KEYS`,
+    whose ``satellites`` tables have the keys :data:`SATELLITE_KEYS`.
 
     Parameters
     ----------
     text
         The fleet file's text.
-
-    Returns
-    -------
-    Fleet
-        The fleet's satellites.
 
     Raises
     ------
@@ -252,7 +220,9 @@ def read_fleet(text: str) -> Fleet:
     except tomllib.TOMLDecodeError as exc:
         raise FleetError(f"not TOML: {exc}") from exc
     _keys(data, FLEET_KEYS, "")
-    radius = _number(data, "catalog_hard_body_radius", "")
+    radius = number(
+        data["catalog_hard_body_radius"], "catalog_hard_body_radius", error=FleetError
+    )
     items = data["satellites"]
     if not isinstance(items, list):
         raise FleetError(

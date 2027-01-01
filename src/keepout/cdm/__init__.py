@@ -56,11 +56,6 @@ def format_of(text: str) -> CdmFormat:
     ----------
     text
         A CDM's text, as read from its file.
-
-    Returns
-    -------
-    {"kvn", "xml"}
-        The format of ``text``.
     """
     return "xml" if is_xml(strip_bom(text)) else "kvn"
 
@@ -145,34 +140,28 @@ def read_text(path: str | Path) -> str:
     """The text of a CDM file, as :func:`load` reads it: decompressed if it
     is gzip data, without a byte-order mark.
 
-    Parameters, and errors but for an invalid CDM, as for :func:`load`.
+    Parameters
+    ----------
+    path
+        File to read, as for :func:`load`.
 
-    Returns
-    -------
-    str
-        The file's text.
+    Raises
+    ------
+    CdmParseError
+        If the file is broken gzip data or not UTF-8 text.
+    OSError
+        If the file cannot be read.
     """
     return read_file(path, CDM)
 
 
 def decode_text(data: bytes, name: str, *, max_bytes: int | None = None) -> str:
-    """The text of a CDM file's bytes (e.g. as uploaded), as
-    :func:`read_text` reads the file.
+    """The text of a CDM file's bytes (e.g. as uploaded), as :func:`read_text`
+    reads the file.
 
-    Parameters
-    ----------
-    data
-        The file's bytes (UTF-8, gzip-compressed or not).
-    name
-        The file's name, which an error message starts with.
-    max_bytes
-        Most bytes the file, and its data once decompressed, may hold;
-        ``None`` for no limit. gzip data is inflated no further than it.
-
-    Returns
-    -------
-    str
-        The file's text.
+    ``name`` is the file's name, which an error message starts with.
+    ``max_bytes`` limits the file and, for gzip data, what it decompresses to
+    (``None`` for no limit); nothing is inflated past it.
 
     Raises
     ------

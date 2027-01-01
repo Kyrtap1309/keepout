@@ -9,6 +9,37 @@ and how a name is deprecated before it goes, is in [Stability](stability.md).
 
 ## [Unreleased]
 
+### Added
+
+- The guide [From your CDMs to a decision](operators.md), for an operator
+  who already receives CDMs.
+- `load_settings` takes a path as a string too.
+
+### Changed
+
+- The dashboard puts what to act on first: the events list starts with the
+  risk, the time until TCA and the latest Pc, and the event and planner
+  pages say how far the TCA is. The 3-D geometry is drawn to scale within
+  its frame, each page names its browser tab, and the planner gives each
+  burn's re-screen a box of its own, its verdict first.
+- `keepout maneuver` prints a note shared by the event and its burns once.
+- Messages give an encounter's duration in plain digits: `2515 s`, not
+  `2.51e+03 s`.
+- Faster: reading a CDM (by over a third), refreshing a whole store (each
+  CDM is parsed once), planning manoeuvres, and re-screening a burn against
+  objects that fly along. A plan's Pc may differ from the seventh digit on.
+- keepout says what it runs on: Linux and macOS, and Windows through WSL
+  ([Supported systems](stability.md#supported-systems)). Its untested code for
+  Windows is gone.
+- The API reference shows types in the signatures.
+
+### Fixed
+
+- `keepout maneuver --burn-before --dv` prints the burn's own notes, which
+  only `--json` gave.
+- The README's links and images work on PyPI.
+- A worker's log says what was wrong with a job's result of another type.
+
 ## [1.0.1] - 2026-12-01
 
 ### Added

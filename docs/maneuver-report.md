@@ -62,9 +62,9 @@ INTELSAT 39 (IS-39) (44476) and LUCH-5X (OLYMP-K 2) (55841): Pc 7.38e-06, yellow
 Caveats:
 
 - 2-D Pc assumptions questionable (a 3-D Pc may differ):
-  - without a burn: the encounter lasts about 2.51e+03 s, 2.9% of the primary's orbital period (limit 1%).
-  - prograde: the encounter lasts about 8.4e+03 s, 9.7% of the primary's orbital period (limit 1%).
-  - retrograde: the encounter lasts about 7.17e+03 s, 8.3% of the primary's orbital period (limit 1%).
+  - without a burn: the encounter lasts about 2515 s, 2.9% of the primary's orbital period (limit 1%).
+  - prograde: the encounter lasts about 8402 s, 9.7% of the primary's orbital period (limit 1%).
+  - retrograde: the encounter lasts about 7168 s, 8.3% of the primary's orbital period (limit 1%).
 - the covariances of primary (44476) and secondary (55841) are known only in position (zero velocity block): the 3-D methods need the velocity uncertainty, so the 2-D Pc is used.
 - every Pc rests on an assumed covariance (COVARIANCE_METHOD = DEFAULT).
 - drag is off: the CDM gives the primary no positive CD_AREA_OVER_MASS.

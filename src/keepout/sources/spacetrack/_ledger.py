@@ -5,9 +5,9 @@ advisory file lock (:meth:`RequestLedger.locked`)."""
 from __future__ import annotations
 
 import contextlib
+import fcntl
 import json
 import math
-import sys
 from typing import TYPE_CHECKING, Final
 
 from keepout.errors import SourceFormatError
@@ -35,13 +35,8 @@ _LEDGER_FORMAT: Final = 1
 
 
 class RequestLedger:
-    """The file recording when each request class was last queried.
-
-    Parameters
-    ----------
-    path
-        The file; it need not exist yet.
-    """
+    """The file ``path`` recording when each request class was last queried; it
+    need not exist yet."""
 
     def __init__(self, path: Path) -> None:
         self.path = path
@@ -64,15 +59,22 @@ class RequestLedger:
             lock_path.parent.mkdir(parents=True, exist_ok=True)
             lock = lock_path.open("a+b")
         except OSError as exc:
-            raise SourceFormatError(
-                f"cannot lock the Space-Track request record {self.path}: {exc}"
-            ) from exc
+            raise self._unlockable(exc) from exc
         with lock:
-            _lock(lock.fileno())
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+            except OSError as exc:  # e.g. a network file system without locks
+                raise self._unlockable(exc) from exc
             try:
                 yield
             finally:
-                _unlock(lock.fileno())
+                fcntl.flock(lock, fcntl.LOCK_UN)
+
+    def _unlockable(self, exc: OSError) -> SourceFormatError:
+        """The error of a lock that cannot be taken."""
+        return SourceFormatError(
+            f"cannot lock the Space-Track request record {self.path}: {exc}"
+        )
 
     def read(self) -> dict[str, float]:
         """The Unix time [s] each request class was last queried at (empty if
@@ -112,29 +114,3 @@ class RequestLedger:
         """Replace the record by ``queried``: request class to Unix time [s]."""
         record = {"format": _LEDGER_FORMAT, "queried": dict(sorted(queried.items()))}
         store_json(self.path, record)
-
-
-if sys.platform == "win32":
-    import msvcrt
-
-    def _lock(descriptor: int) -> None:
-        # LK_LOCK gives up after 10 s; a reservation holds the lock for
-        # milliseconds, so try again until it is free.
-        while True:
-            try:
-                msvcrt.locking(descriptor, msvcrt.LK_LOCK, 1)
-            except OSError:
-                continue
-            return
-
-    def _unlock(descriptor: int) -> None:
-        msvcrt.locking(descriptor, msvcrt.LK_UNLCK, 1)
-
-else:
-    import fcntl
-
-    def _lock(descriptor: int) -> None:
-        fcntl.flock(descriptor, fcntl.LOCK_EX)
-
-    def _unlock(descriptor: int) -> None:
-        fcntl.flock(descriptor, fcntl.LOCK_UN)

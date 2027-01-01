@@ -12,8 +12,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from alembic import command
-from builders import job_of
+from builders import job_of, store_at
 from cli_builders import (
     keepout,
     operator_run,
@@ -22,14 +21,13 @@ from cli_builders import (
     usage_error,
 )
 from inline_snapshot import snapshot
-from sqlalchemy import create_engine, select
+from sqlalchemy import select
 from worker_jobs import ready_then_sleep, workers_given
 
 from keepout.cli.output import ExitCode
 from keepout.pc import computation
 from keepout.settings import Settings
 from keepout.store import JobQueue, models, open_store, planning
-from keepout.store import db as store_db
 
 
 @pytest.fixture
@@ -221,16 +219,6 @@ def test_jobs_need_a_store(tmp_path: Path) -> None:
     assert "--store" in usage_error(result)
 
 
-def old_store(path: Path) -> None:
-    """Make ``path`` a store at revision ``0001``, before the jobs."""
-    engine = create_engine(f"sqlite:///{path}")
-    try:
-        with engine.begin() as connection:
-            command.upgrade(store_db._config(connection), "0001")
-    finally:
-        engine.dispose()
-
-
 @pytest.mark.parametrize(
     "args",
     [
@@ -243,7 +231,7 @@ def old_store(path: Path) -> None:
 )
 def test_worker_on_old_schema(tmp_path: Path, args: tuple[str, ...]) -> None:
     db = tmp_path / "keepout.db"
-    old_store(db)
+    store_at(db, "0001")  # before the jobs
     before = db.read_bytes()
     result = keepout(*args, "--store", str(db))
     assert result.exit_code == ExitCode.ERROR
@@ -288,7 +276,6 @@ def restored_signals() -> Iterator[None]:
     assert after == before
 
 
-@pytest.mark.skipif(not hasattr(os, "kill"), reason="POSIX signals")
 @pytest.mark.timeout(60)
 @pytest.mark.usefixtures("restored_signals")
 @pytest.mark.parametrize("signum", [signal.SIGTERM, signal.SIGINT], ids=["term", "int"])
@@ -304,8 +291,9 @@ def test_a_signal_stops_the_worker_and_releases_its_job(
 
     def signal_when_ready() -> None:
         # Never to the test run itself unless the job is running: without
-        # it, the worker runs on until the test's timeout fails it.
-        end = time.monotonic() + 10.0
+        # it, the worker runs on until the test's timeout fails it. A loaded
+        # machine takes seconds to spawn the job's process.
+        end = time.monotonic() + 45.0
         while not ready.exists():
             if time.monotonic() > end:
                 return

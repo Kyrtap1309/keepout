@@ -1,13 +1,9 @@
 """What a Pc rests on: the covariance behind it, or none.
 
-A Pc is an estimate on covariances or an upper bound found without one
-(a maximum Pc). The covariances are the CDM's own, from orbit
-determination, unless the CDM marks them as assumed
-(``COVARIANCE_METHOD = DEFAULT``); keepout's synthetic operator
-(:mod:`keepout.synthetic`) marks its assumed covariances with its header
-comments (:data:`HEADER_COMMENTS`). Only an assumed covariance needs the
-CDM's header comments: :func:`provenance` asks for them only then, so a
-caller holding a CDM's text parses it only then.
+The covariances of a Pc are the CDM's own, from orbit determination, unless the
+CDM marks them as assumed (``COVARIANCE_METHOD = DEFAULT``). keepout's
+synthetic operator (:mod:`keepout.synthetic`) marks its CDMs with header
+comments too (:data:`HEADER_COMMENTS`).
 """
 
 from __future__ import annotations
@@ -31,10 +27,11 @@ HEADER_COMMENTS: Final = (
 
 
 class Provenance(enum.StrEnum):
-    """What a Pc rests on: the CDM's covariances (``CDM_COVARIANCE``),
-    covariances the synthetic operator assumed from the age of the GP data
-    (``GP_AGE_MODEL``), other assumed covariances (``ASSUMED``), or none, a
-    maximum Pc (``MAX_PC``).
+    """What a Pc rests on.
+
+    ``CDM_COVARIANCE``: the CDM's covariances. ``GP_AGE_MODEL``: covariances
+    the synthetic operator assumed from the age of the GP data. ``ASSUMED``:
+    other assumed covariances. ``MAX_PC``: none, a maximum Pc.
 
     The values are identifiers, not words to show:
     :data:`keepout.figures.PROVENANCE_LABELS` names each and

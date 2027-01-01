@@ -53,9 +53,7 @@ class Criterion(abc.ABC):
         reference: float,
         result_interval: tuple[float, float] | None = None,
     ) -> Verdict:
-        """The verdict on ``value`` against ``reference``;
-        ``result_interval`` is the result's confidence interval, if it has
-        one.
+        """The verdict on ``value`` against ``reference``.
 
         Parameters
         ----------
@@ -85,22 +83,11 @@ class Criterion(abc.ABC):
             The case's reference Pc.
         result_interval
             The result's confidence interval, if it has one.
-
-        Returns
-        -------
-        float
-            The allowed absolute difference.
         """
 
     @abc.abstractmethod
     def describe(self) -> str:
-        """The criterion in words, for the report.
-
-        Returns
-        -------
-        str
-            The description.
-        """
+        """The criterion in words, for the report."""
 
     def reproduces(
         self,
@@ -122,11 +109,6 @@ class Criterion(abc.ABC):
             The case's reference Pc, where the margin is taken.
         result_interval
             The result's confidence interval, if it has one.
-
-        Returns
-        -------
-        bool
-            ``True`` if ``current`` repeats ``previous``.
         """
         allowed = REPRODUCIBILITY_FRACTION * self.margin(reference, result_interval)
         return abs(current - previous) <= allowed

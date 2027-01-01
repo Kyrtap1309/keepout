@@ -125,11 +125,6 @@ class MethodSpec:
             The conjunction at TCA.
         options
             Options of the method, by name; each must be in :attr:`options`.
-
-        Returns
-        -------
-        PcResult
-            The method's Pc of ``conjunction``.
         """
         if self.on_plane:
             return self.function(
@@ -233,11 +228,11 @@ def compute_pc(
     """Probability of collision of a conjunction.
 
     ``"auto"`` picks ``"hall3d"`` at zero relative velocity or when a 2-D
-    assumption is questionable (:func:`keepout.pc.api.applicability`), a maximum Pc
-    (``"alfano"``, ``"frisbee"``) when a covariance is unknown, and
-    ``"foster"`` otherwise; it falls back to a seeded ``"montecarlo"`` when
-    Hall's integral fails. The rules, the fallback and the cost of each
-    method are in the guide's "Choosing a method" (``docs/pc-3d.md``).
+    assumption is questionable (:func:`keepout.pc.api.applicability`), a maximum
+    Pc (``"alfano"``, ``"frisbee"``) when a covariance is unknown, and
+    ``"foster"`` otherwise. It falls back to a seeded ``"montecarlo"`` when
+    Hall's integral fails. The rules, the fallback and the cost of each method
+    are in the guide's "Choosing a method" (``docs/pc-3d.md``).
 
     Parameters
     ----------
@@ -405,12 +400,12 @@ class PcComputation:
 
     @property
     def label(self) -> str:
-        """Who computes the Pc: ``"keepout (<method>)"``.
+        """Who computes the Pc: ``"keepout (<method>)"``, as a risk observation's
+        source.
 
-        A risk observation's source: keepout's results are labelled by the
-        method that gave the value (``"keepout (foster)"`` when ``"auto"``
-        picked Foster), and failures by the method asked for (``"keepout
-        (auto)"``).
+        A result is labelled by the method that gave the value (``"keepout
+        (foster)"`` when ``"auto"`` picked Foster), a failure by the method asked
+        for (``"keepout (auto)"``).
         """
         return f"keepout ({self.method})"
 
@@ -447,20 +442,16 @@ class PcComputation:
             return dataclasses.replace(result, diagnostics=(*result.diagnostics, note))
 
     def resolved(self, result: PcResult) -> PcComputation:
-        """The computation of the method that gave ``result``, one of this
-        computation's: itself if it names that method, else that method as
-        ``"auto"`` runs it: Monte Carlo with its seed and sample budget, Hall's
-        method with that Monte Carlo as its fallback.
+        """The computation that gave ``result``, one of this computation's results.
+
+        It is this computation if it names the result's method. Else it is that
+        method as ``"auto"`` runs it: Monte Carlo with its seed and sample budget,
+        Hall's method with that Monte Carlo as its fallback.
 
         Parameters
         ----------
         result
             A result of this computation.
-
-        Returns
-        -------
-        PcComputation
-            The computation that reproduces ``result``.
 
         Raises
         ------
@@ -515,11 +506,6 @@ def computation(method: MethodChoice = "auto", **options: object) -> PcComputati
         A method name, or ``"auto"`` (default); see :func:`compute_pc`.
     **options
         The method's options (see :func:`compute_pc`).
-
-    Returns
-    -------
-    PcComputation
-        The method and its options, callable on a conjunction.
 
     Raises
     ------

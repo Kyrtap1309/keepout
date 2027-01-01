@@ -57,7 +57,7 @@ import screening_snapshot as snapshot
 from astropy import units as u
 from astropy.time import Time
 from generated import CARA_CDM_ID, REPO, write_or_check
-from operator_example import operator_run, rounded
+from operator_example import operator_run, rounded, shown
 
 from keepout._text import isot, minute
 from keepout._workers import DEFAULT_WORKERS
@@ -550,11 +550,7 @@ def _seed_input(file: Path) -> CdmInput:
     """
     from keepout.store import CdmInput
 
-    text = read_text(file)
-    origin = (
-        file.relative_to(REPO).as_posix() if file.is_relative_to(REPO) else str(file)
-    )
-    return CdmInput.parse(text, origin)
+    return CdmInput.parse(read_text(file), shown(file))
 
 
 def seed_store(path: Path, *, cara: bool = False) -> Path:
@@ -605,9 +601,7 @@ def seed_store(path: Path, *, cara: bool = False) -> Path:
     file = snapshot.DATA / snapshot.SNAPSHOT
     # Labelled by its path from the repository's root, not the machine's
     # (the Docker image's /src/...): the planner shows the label.
-    catalog = dataclasses.replace(
-        CatalogReference.of_file(file), label=file.relative_to(REPO).as_posix()
-    )
+    catalog = dataclasses.replace(CatalogReference.of_file(file), label=shown(file))
     with open_store(path) as store:
         store.ingest(synthetic, catalog=catalog)
         if extra:
@@ -671,7 +665,7 @@ def iridium_store(path: Path) -> Path:
         file = Path(scratch) / "iridium-cosmos-known.csv"
         file.write_text(dumps_csv(known), encoding="utf-8")
         label = (
-            f"{(study.DATA / study.CATALOG_FILE).relative_to(REPO).as_posix()}, "
+            f"{shown(study.DATA / study.CATALOG_FILE)}, "
             f"as known at {minute(study.IRIDIUM_AS_OF)} UTC"
         )
         catalog = dataclasses.replace(CatalogReference.of_file(file), label=label)

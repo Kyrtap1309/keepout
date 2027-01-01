@@ -28,7 +28,6 @@ from astropy.utils import iers
 from hypothesis import settings
 from web_builders import Clock
 
-from keepout.sources import _store
 from keepout.store import Store, computing, open_store
 
 # The CLI tests read plain text: Typer (on import) and Rich take these to
@@ -101,15 +100,6 @@ def no_network(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) 
     monkeypatch.setattr(urllib.request, "urlopen", refuse)
     monkeypatch.setattr(urllib.request.HTTPHandler, "http_open", refuse)
     monkeypatch.setattr(urllib.request.HTTPSHandler, "https_open", refuse)
-
-
-@pytest.fixture(autouse=True)
-def _forget_verified() -> Iterator[None]:
-    """Start and end every test without the process-wide memo of verified
-    files."""
-    _store.forget_verified()
-    yield
-    _store.forget_verified()
 
 
 @pytest.fixture(autouse=True)

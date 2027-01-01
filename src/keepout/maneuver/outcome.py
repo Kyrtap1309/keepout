@@ -191,7 +191,7 @@ class ManeuverGrid:
         Returns
         -------
         ManeuverGrid
-            The lead times and Δv of the plan's grid.
+            The burns of the plan's grid, and their Pc and ranges.
         """
         return cls(
             burn_leads=plan.burn_leads,
@@ -274,11 +274,6 @@ class ManeuverOutcome:
         grid
             The Pc grid the burns were found on (:meth:`ManeuverGrid.of` a
             plan); ``None`` for burns of one's own.
-
-        Returns
-        -------
-        ManeuverOutcome
-            The outcome of the burns, without the event.
         """
         return cls(
             event=context.event,
@@ -345,9 +340,7 @@ def plan_event(
         :func:`~keepout.maneuver.plan_maneuver`,
         :func:`~keepout.maneuver.evaluate_burn` and
         :func:`~keepout.maneuver.rescreen`.
-    ManeuverError
-        As those functions.
-    KeepoutError
+    ManeuverError, KeepoutError
         As those functions.
 
     Examples

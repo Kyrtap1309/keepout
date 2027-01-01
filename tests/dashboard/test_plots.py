@@ -5,6 +5,7 @@ import math
 from typing import Any
 
 import numpy as np
+import pytest
 
 from keepout._types import FloatArray
 from keepout.dashboard import plots
@@ -188,6 +189,23 @@ def test_geometry_draws_path_ellipsoid_and_sphere() -> None:
         "surface",
     ]
     assert drawn["layout"]["scene"]["xaxis"]["title"]["text"] == "R [m]"
+
+
+def test_a_long_geometry_is_to_scale_and_within_the_frame() -> None:
+    sphere = np.array([[-10.0, 0.0, 10.0]])
+    figure = GeometryFigure(
+        path=np.array([[0.0, -5000.0, 0.0], [0.0, 0.0, 0.0], [0.0, 5000.0, 0.0]]),
+        at_tca=(0.0, 0.0, 0.0),
+        velocity=(0.0, 1.0, 0.0),
+        ellipsoid=(10.0 * sphere, 1000.0 * sphere, 10.0 * sphere),
+        hbr_sphere=(sphere, sphere, sphere),
+    )
+    scene = plots.geometry(figure).to_dict()["layout"]["scene"]
+    ratio = scene["aspectratio"]
+    # The ellipsoid is 200 m by 20 km by 200 m.
+    assert ratio["y"] == pytest.approx(100.0 * ratio["x"])
+    assert ratio["z"] == pytest.approx(ratio["x"])
+    assert max(ratio.values()) < 2.0
 
 
 def _panel(

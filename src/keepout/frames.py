@@ -4,13 +4,14 @@
   ``R = r/|r|``, ``N = (r x v)/|r x v|``, ``T = N x R``.
 * ITRF is converted to GCRF with astropy (ITRS -> GCRS), which includes the
   Earth-rotation term of the velocity.
-* EME2000 is rotated to GCRF by the IAU 2006 frame bias (about 23 mas, ~0.8 m
-  at 7000 km), so objects given in different frames stay consistent.
-* TEME, the frame of SGP4 output, is rotated to GCRF with ERFA (see
-  :func:`teme_to_gcrf`); no Earth-orientation data is needed.
+* EME2000 is rotated to GCRF by the IAU 2006 frame bias (:data:`FRAME_BIAS`).
+* TEME, the frame of SGP4 output, is rotated to GCRF with ERFA
+  (:func:`teme_to_gcrf`).
 
 :func:`to_gcrf_all` converts state vectors in any of these frames, and
 :func:`frame_to_gcrf` arrays of states in one frame (as a propagator gives).
+
+The guide: ``docs/frames-and-units.md``.
 """
 
 from __future__ import annotations
@@ -119,9 +120,8 @@ def relative_position_rtn(
 ) -> FloatArray:
     """Positions of secondaries relative to a primary, in the primary's RTN.
 
-    The vectorised form of ``rtn_rotation(r, v) @ (r_secondary - r)`` (same
-    axes as :func:`rtn_rotation`), for many pairs and times at once: e.g.
-    where a secondary is in the frame of the primary of a conjunction.
+    The vectorised form of ``rtn_rotation(r, v) @ (r_secondary - r)``, for many
+    pairs and times at once.
 
     Parameters
     ----------
@@ -172,9 +172,9 @@ def rtn_to_inertial_covariance(
 
     Position and velocity blocks are rotated with the same matrix; the rotation
     rate of the RTN frame is neglected (standard conjunction-assessment
-    practice). That changes only the velocity terms: 2-D Pc, which uses the
-    position block alone, is unaffected, while 3-D and Monte Carlo Pc use the
-    velocity block and are validated against CARA with this convention.
+    practice). That changes only the velocity terms, so 2-D Pc is unaffected.
+    3-D and Monte Carlo Pc use them and are validated against CARA with this
+    convention.
 
     Parameters
     ----------
@@ -250,7 +250,9 @@ def _teme_rotation(
     """GCRF <- TEME rotation matrices, shape ``(..., 3, 3)``.
 
     ``r_gcrf = C^T R3(GMST82 - ERA) r_teme``, with ``C`` the IAU 2006/2000A
-    GCRS -> CIRS matrix (TT) and ``R3`` ERFA's rotation of the axes about z.
+    GCRS -> CIRS matrix (TT), ``ERA`` the Earth rotation angle and ``R3`` ERFA's
+    rotation of the axes about z. Polar motion cancels, and UT1 enters only
+    through ``GMST82 - ERA``, which changes by 7e-12 rad per second of UT1 - UTC.
     """
     theta = erfa.gmst82(ut1, ut2) - erfa.era00(ut1, ut2)
     about_z = erfa.rz(theta, np.eye(3))
@@ -285,19 +287,13 @@ def teme_to_gcrf(
 ) -> tuple[FloatArray, FloatArray]:
     """TEME positions and velocities in GCRF, many at once.
 
-    TEME (true equator, mean equinox of date) is the frame of SGP4 output.
-    Following Vallado et al. (2006), TEME is turned to the pseudo-Earth-fixed
-    frame by GMST (IAU 1982) and then, through ITRF, to GCRF by the IAU
-    2006/2000A model. Written as one rotation,
-    ``r_gcrf = C^T R3(GMST82 - ERA) r_teme`` (``C``: GCRS -> CIRS matrix,
-    ``ERA``: Earth rotation angle), polar motion cancels and UT1 enters only
-    through ``GMST82 - ERA``, which changes by 7e-12 rad per second of
-    UT1 - UTC: so UTC is used for UT1 (< 0.3 mm at GEO for |UT1 - UTC| <
-    0.9 s) and no Earth-orientation data is read, for any epoch. The result
-    agrees with astropy's TEME -> GCRS (which uses IERS data) to 1e-10 of
-    the radius. The velocity is ``M v + (dM/dt) r``: the frame turns slowly
-    (precession and nutation, up to 1.1e-11 rad/s, 5e-4 m/s at GEO), and its
-    rate comes from a central difference over :data:`TEME_RATE_STEP`.
+    TEME (true equator, mean equinox of date) is the frame of SGP4 output. The
+    conversion follows Vallado et al. (2006), with the IAU 2006/2000A model. It
+    uses UTC for UT1 (an error below 0.3 mm at GEO for |UT1 - UTC| < 0.9 s), so
+    no Earth-orientation data is read, for any epoch. The result agrees with
+    astropy's TEME -> GCRS (which uses IERS data) to 1e-10 of the radius. The
+    velocity includes the slow turn of the frame (precession and nutation, up to
+    5e-4 m/s at GEO).
 
     Parameters
     ----------
@@ -381,9 +377,7 @@ def frame_to_gcrf(
 ) -> tuple[FloatArray, FloatArray]:
     """Positions and velocities in one frame, in GCRF, many at once.
 
-    TEME states go through :func:`teme_to_gcrf`, EME2000 states are rotated
-    by :data:`FRAME_BIAS` and ITRF states go through one astropy
-    transformation (ITRS -> GCRS); GCRF states are copied.
+    GCRF states are copied; TEME states go through :func:`teme_to_gcrf`.
 
     Parameters
     ----------

@@ -1,42 +1,25 @@
 """What a burn does to the rest of the catalog: the approaches it brings.
 
-A burn that clears one conjunction moves the primary along its orbit for days
-afterwards, into approaches it did not have. :func:`rescreen` screens the
-primary against a catalog twice over a window from the burn, without the burn
-and with it (:class:`~keepout.propagation.ManeuveredPropagator`), and reports
-the approaches that only the burn has, and the ones it brings closer. An
-approach of a secondary is the same one, moved, while the baseline has an
-approach of that secondary within the event's TCA tolerance
-(:attr:`~keepout.events.ConjunctionEvent.tca_tolerance`, 10 minutes by
-default).
+:func:`rescreen` screens the primary against a catalog twice over a window from
+the burn, without the burn and with it
+(:class:`~keepout.propagation.ManeuveredPropagator`). It reports the approaches
+that only the burn has, the ones it brings closer, and those that bring the
+event's own pair back at or above the plan's target
+(:attr:`RescreenResult.event_returns`). An approach of a secondary is the same
+one, moved, while the baseline has an approach of that secondary within the
+event's TCA tolerance (:attr:`~keepout.events.ConjunctionEvent.tca_tolerance`).
 
-A burn can also bring the event's own pair back. The planner looks for the
-new TCA only near the old one, so in a slow encounter the two objects can
-meet again hours away, at a Pc the plan never saw:
-:attr:`RescreenResult.event_returns` holds those new or closer approaches of
-the event's secondary, away from the event's TCA, at or above the plan's
-target.
-
-The answer "nothing new" must never stand for "nothing looked at". The primary
-must be screened, in both runs: it is found in the catalog by its catalog
-number, and a primary that is not there, or that screening leaves out (a stale
-element set, say), is a :class:`~keepout.errors.ManeuverError`, as is a window
-that does not hold the event's TCA and the tolerance either side, since a burn
-moves that TCA and a range is read within the tolerance. SGP4 must also carry
-the primary through the whole window: screening propagates only the objects of
-pairs its filter keeps, so on its own it would not see a primary fail.
-
-The event's secondary need not be screened: it may be missing from the
-catalog given (or left out by screening), and the other objects still
-deserve a check.
-:attr:`RescreenResult.secondary_screened` says whether it was, and
-:attr:`RescreenResult.skipped_objects` how many catalog objects were left out.
+The answer "nothing new" must never stand for "nothing looked at". A primary
+that is not screened in both runs, or that SGP4 cannot carry through the whole
+window, is a :class:`~keepout.errors.ManeuverError`. The event's secondary may
+be missing from the catalog given, as the other objects still deserve a check
+(:attr:`RescreenResult.secondary_screened`).
 
 Element sets have no covariance, so the Pc of an approach reported here rests
-on an **assumed** one (:mod:`keepout.synthetic.covariance_model`): the Pc of
-``compute`` (``"auto"`` by default, as the synthetic operator's) on the
-model's covariance of both objects at its TCA, with the plan's combined
-hard-body radius, on the basis of the plan's thresholds.
+on an **assumed** one (:mod:`keepout.synthetic.covariance_model`), with the
+plan's combined hard-body radius and on the basis of its thresholds.
+
+The guide: ``docs/maneuver.md``.
 """
 
 from __future__ import annotations
@@ -194,8 +177,8 @@ def _primary_number(event: ConjunctionEvent, newest: Mapping[int, Omm]) -> int:
     Raises
     ------
     ManeuverError
-        If its designator is not a catalog number, as a re-screen then has no
-        object to find, or the catalog has no element set of it.
+        If its designator is not a catalog number, or the catalog has no
+        element set of it.
     """
     designator = event.latest.object1.object_id
     number = _catalog_number(designator)
@@ -216,8 +199,10 @@ def _require_primary_carried(
     event: ConjunctionEvent, primary: Omm, start: Time, duration: float
 ) -> None:
     """A check that SGP4 has a state of the primary across the window, every
-    :data:`_PRIMARY_STEP` and at its end. Elements SGP4 cannot be initialised
-    with are left to screening, which says so.
+    :data:`_PRIMARY_STEP` and at its end. Screening propagates only the objects
+    of pairs its filter keeps, so on its own it would not see a primary fail.
+    Elements SGP4 cannot be initialised with are left to screening, which says
+    so.
 
     Raises
     ------
@@ -352,7 +337,7 @@ def _classified(
     tolerance: float,
 ) -> tuple[tuple[NewApproach, ...], tuple[NewApproach, ...]]:
     """The approaches only ``after`` has, and those it has closer than
-    ``baseline``, but the event's own (``event_range`` has it)."""
+    ``baseline``, without the event's own (``event_range`` has it)."""
     matched = [
         (found, _matched(found, baseline, tolerance))
         for found in after.approaches
@@ -380,9 +365,8 @@ def rescreen(
 ) -> RescreenResult:
     """The approaches a burn brings, from a screening with and without it.
 
-    See the module's description for the method. The window starts at the
-    burn, and each object's element set is the one screening takes: the
-    newest whose epoch is close enough to the window.
+    The window starts at the burn, and each object's element set is the one
+    screening takes: the newest whose epoch is close enough to the window.
 
     Parameters
     ----------
@@ -468,8 +452,8 @@ def rescreen(
     def burned(base: Propagator) -> Propagator:
         return ManeuveredPropagator(base, start, option.delta_v, horizon)
 
-    # Both screenings share the catalog's work: its element sets, SGP4 and
-    # radius bounds over the window.
+    # Both screenings share the choice of the catalog's element sets and, in
+    # one process, their SGP4 records and radius bounds over the window.
     prepared = prepare_catalog(elements, start, duration, workers=workers)
     screened = prepared.by_number
     # The set screened; one screening leaves out says why.

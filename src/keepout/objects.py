@@ -36,7 +36,7 @@ EPOCH_TOLERANCE: Final = 1e-3
 
 
 def require_same_epoch(first: Time, second: Time, what: str) -> None:
-    """Raise :class:`GeometryError` unless two epochs agree to the tolerance.
+    """A check that two epochs agree to :data:`EPOCH_TOLERANCE`.
 
     Parameters
     ----------

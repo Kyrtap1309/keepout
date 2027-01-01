@@ -1,31 +1,26 @@
 """The job queue of a store: manoeuvre plans and missing Pc computed in the
 background.
 
-A job is of a kind (:class:`~keepout.store.models.JobKind`). A caller
-submits an event and its settings: a manoeuvre plan (:meth:`JobQueue.submit`)
-or the Pc its CDMs lack (:meth:`JobQueue.submit_refresh`). A
-worker claims the oldest queued job (:meth:`JobQueue.claim`) and holds it
-with a lease it renews (:meth:`JobQueue.heartbeat`). It ends the job
-(:meth:`JobQueue.finish`, :meth:`JobQueue.fail`) or gives it back
-(:meth:`JobQueue.release`, :meth:`JobQueue.abandon`).
+A caller submits an event and its settings: for a manoeuvre plan
+(:meth:`JobQueue.submit`) or for the Pc its CDMs lack
+(:meth:`JobQueue.submit_refresh`). A worker claims the oldest queued job
+(:meth:`JobQueue.claim`) and holds it with a lease it renews
+(:meth:`JobQueue.heartbeat`). It ends the job (:meth:`JobQueue.finish`,
+:meth:`JobQueue.fail`) or gives it back (:meth:`JobQueue.release`,
+:meth:`JobQueue.abandon`).
 
 A job is pinned to its event's latest CDM at submission, so a CDM ingested
-later does not change what it computes. A plan is cached on that CDM, under
-:func:`~keepout.store.codec.maneuver_key`. A refresh computes the Pc of the
-CDMs up to it that lack one, each cached on its CDM under
-:func:`~keepout.store.codec.result_key`, as it goes
-(:meth:`JobQueue.save_partial`) and at its end. Submission is idempotent. A
-cached result means no job. A queued or running plan of the same CDM and key
-is returned instead of a second one. A refresh is one per event and key: a
-queued one is pinned again to the event's latest CDM, and a running one is
-followed by one queued at most (:meth:`JobQueue.submit_refresh`).
+later does not change what it computes. Its results are cached on the CDMs: a
+plan under :func:`~keepout.store.codec.maneuver_key`, a Pc under
+:func:`~keepout.store.codec.result_key`.
 
 Every write a worker makes checks that the job is still its own: same id,
 ``running``, and :attr:`Job.claims` unchanged. ``False`` means the job was
-cancelled, purged, or given back and claimed again. The worker then drops
-its result. A lapsed lease or a lost child (:meth:`JobQueue.abandon`) costs
-an attempt. After :data:`MAX_ATTEMPTS` the job fails. A release on a stop
-(:meth:`JobQueue.release`) costs none.
+cancelled, purged, or given back and claimed again: the worker then drops its
+result. A lapsed lease or a lost child costs an attempt, and the job fails
+after :data:`MAX_ATTEMPTS`. A release on a stop costs none.
+
+The guide: ``docs/store.md``.
 """
 
 from __future__ import annotations
@@ -46,17 +41,16 @@ from keepout.store.models import ACTIVE_STATUSES, JobKind, JobStatus, MessageId
 from keepout.store.queries import (
     NEWEST_FIRST,
     active,
-    active_job_in,
+    active_plan_in,
     cached,
     cdms_of,
     insert_results_in,
     is_cached_in,
+    lacks_result_in,
     maneuver_slot_in,
-    message_ids_in,
     no_event,
     plan_jobs_in,
     require_latest_in,
-    save_maneuver_in,
 )
 from keepout.store.summaries import Job, PlanJobs
 
@@ -274,6 +268,26 @@ def _observations(
     return found
 
 
+def _result_rows(
+    job: Job, payload: Mapping[str, JsonValue]
+) -> list[tuple[str, Mapping[str, JsonValue]]]:
+    """The results a job's answer caches under its key, each a CDM's
+    ``MESSAGE_ID`` and its JSON.
+
+    Raises
+    ------
+    StoreError
+        If the answer of a refresh is not shaped as one.
+    """
+    match job.kind:
+        case JobKind.MANEUVER:
+            return [(job.message_id, payload)]
+        case JobKind.REFRESH:
+            return _observations(payload)
+        case _:
+            assert_never(job.kind)
+
+
 def _queue_new(
     session: Session,
     *,
@@ -372,8 +386,8 @@ class JobQueue:
         """Queue a manoeuvre plan of a stored event, unless its result is
         cached or an identical job is queued or running.
 
-        One write transaction: the event's latest CDM, its catalog, the
-        cache and the queue are read where the job is written.
+        It reads and writes in one transaction, so two callers never queue the
+        same plan twice.
 
         Parameters
         ----------
@@ -404,7 +418,7 @@ class JobQueue:
             message_id, key = slot
             if is_cached_in(session, message_id, key):
                 return Submission(SubmissionOutcome.CACHED, None)
-            found = active_job_in(session, JobKind.MANEUVER, message_id, key)
+            found = active_plan_in(session, message_id, key)
             if found is not None:
                 return Submission(SubmissionOutcome.EXISTING, found)
             return _queue_new(
@@ -419,21 +433,17 @@ class JobQueue:
 
     def submit_refresh(self, event_id: str, settings: Settings) -> Submission:
         """Queue the computation of the Pc a stored event lacks for
-        ``settings``, unless none lacks or a refresh of the event and
-        settings that will compute them is queued or running.
+        ``settings``, unless it lacks none or a refresh that will compute them
+        is queued or running.
 
-        The job is pinned to the event's latest CDM: it computes the Pc of
-        that CDM and the older ones that lack one when a worker runs it, not
-        of those ingested later. A refresh is one per event and key, as long
-        as one is queued: a CDM ingested meanwhile pins the queued one again
-        to the new latest CDM (it is ``existing``). A running refresh keeps
-        its CDM, and the CDMs it read when it started: one ingested after
-        its claim, newer or older than its CDM, queues one refresh after it,
-        the only queued one. One write transaction, as :meth:`submit`.
+        The job is pinned to the event's latest CDM: a worker computes the Pc
+        of that CDM and of the older ones. An event has at most one queued
+        refresh per key. If one is queued already, it is pinned again to the
+        latest CDM. If one is running and a CDM was ingested after its claim,
+        one more is queued after it.
 
-        Two workers may still compute the same Pc (one runs the refresh
-        queued after the other's): the first one written is kept, the other
-        dropped.
+        Two workers may still compute the same Pc: the first one written is
+        kept.
 
         Parameters
         ----------
@@ -465,7 +475,7 @@ class JobQueue:
         now = self._now()
         with self.store.write() as session:
             message_id = require_latest_in(session, event_id)
-            if not message_ids_in(session, event_id, lacking=key):
+            if not lacks_result_in(session, event_id, key):
                 return Submission(SubmissionOutcome.CACHED, None)
             return _refresh_queued(
                 session,
@@ -478,11 +488,7 @@ class JobQueue:
 
     def claim(self, worker: str, *, lease: float = LEASE_SECONDS) -> Job | None:
         """Take the oldest queued job, after giving back those whose lease
-        lapsed.
-
-        It reads first, and takes the write lock only if a job is queued or
-        a lease lapsed. The claim is one write transaction, so a job is
-        claimed by one worker only.
+        lapsed. A job is claimed by one worker only.
 
         Parameters
         ----------
@@ -584,11 +590,11 @@ class JobQueue:
         """
         if job.kind is not JobKind.REFRESH:
             raise StoreError(f"a {job.kind} job caches no part of its result")
-        observations = _observations(payload)
+        rows = _result_rows(job, payload)
         with self.store.write() as session:
             if not session.scalar(select(exists().where(_held(job)))):
                 return False
-            insert_results_in(session, job.key, observations)
+            insert_results_in(session, job.key, rows)
             return True
 
     def finish(self, job: Job, payload: Mapping[str, JsonValue]) -> bool:
@@ -625,20 +631,14 @@ class JobQueue:
             written: fail the job, :meth:`fail`), or if the database cannot
             be used.
         """
-        observations = _observations(payload) if job.kind is JobKind.REFRESH else None
+        rows = _result_rows(job, payload)
         now = self._now()
         with self.store.write() as session:
             if not self._update_if_held_in(
                 session, job, **_ended(JobStatus.SUCCEEDED, now)
             ):
                 return False
-            match job.kind:
-                case JobKind.REFRESH:
-                    insert_results_in(session, job.key, observations or [])
-                case JobKind.MANEUVER:
-                    save_maneuver_in(session, job.message_id, job.key, payload)
-                case _:
-                    assert_never(job.kind)
+            insert_results_in(session, job.key, rows)
             return True
 
     def fail(self, job: Job, message: str) -> bool:

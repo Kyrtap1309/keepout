@@ -61,7 +61,7 @@ services:
   worker: &worker
     <<: *keepout
     # Each job runs in a child process; an init process reaps the ones the
-    # worker kills (docs/store.md, Deployment).
+    # worker kills (docs/store.md, Running a worker).
     init: true
     command: ["keepout", "worker", "--store", "/data/keepout.db"]
     environment:

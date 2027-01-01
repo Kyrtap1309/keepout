@@ -138,10 +138,8 @@ def fetch_raw(
 ) -> Path:
     """A local, verified copy of the raw table, downloaded if needed.
 
-    The archive is downloaded to the cache, verified, the raw table extracted
-    and verified, and the archive deleted (also an archive left behind by an
-    interrupted run, once the table is verified). The table is kept under
-    ``<cache>/kelvins/<ZENODO_RECORD>/``.
+    The archive is deleted once the table is extracted and verified. The table
+    is kept under ``<cache>/kelvins/<ZENODO_RECORD>/``.
 
     Parameters
     ----------
@@ -150,11 +148,6 @@ def fetch_raw(
         platform's user cache directory for keepout.
     download
         Downloads the archive.
-
-    Returns
-    -------
-    pathlib.Path
-        The path of the verified copy.
 
     Raises
     ------

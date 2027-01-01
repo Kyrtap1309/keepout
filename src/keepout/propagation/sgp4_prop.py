@@ -1,6 +1,7 @@
 """SGP4 for many objects at once, behind the
 :class:`~keepout.propagation.base.Propagator` interface, and the SGP4 record
-of one element set (:func:`satrec_of`)."""
+of one element set (:func:`satrec_of`).
+"""
 
 from __future__ import annotations
 
@@ -75,22 +76,16 @@ def satrec_of(omm: Omm) -> Satrec:
     """A new SGP4 satellite record of an element set (WGS-72 constants).
 
     It is the record :func:`sgp4.omm.initialize` makes from the message the
-    elements were read from, bit for bit: every number is converted back to
-    the message's value exactly (see :meth:`keepout.omm.Omm.keyword_texts`; this
-    holds for numbers of up to 15 significant digits, and CelesTrak writes
-    at most 10). Only the epoch is rounded to whole microseconds, the
-    resolution :func:`sgp4.omm.initialize` reads; CelesTrak's epochs have
-    exactly that resolution.
+    elements were read from, bit for bit. Every number is converted back to the
+    message's value exactly (see :meth:`keepout.omm.Omm.keyword_texts`); this
+    holds for numbers of up to 15 significant digits, and CelesTrak writes at
+    most 10. Only the epoch is rounded to whole microseconds, the resolution
+    :func:`sgp4.omm.initialize` reads and CelesTrak writes.
 
     Parameters
     ----------
     omm
         The element set.
-
-    Returns
-    -------
-    sgp4.api.Satrec
-        The satellite record, initialised from ``omm``.
 
     Raises
     ------
@@ -137,11 +132,11 @@ def _message_number(omm: Omm, attribute: str) -> float:
 
 
 def _sgp4_epoch(epoch: Time) -> float:
-    """Days from 1949-12-31 0h UTC that :func:`sgp4.omm.initialize` reads.
+    """Days from 1949-12-31 0h UTC that :func:`sgp4.omm.initialize` reads from the
+    epoch's text, rounded to microseconds.
 
-    That is, of the epoch's text rounded to microseconds (see
-    :meth:`keepout.omm.Omm.keyword_texts`); read from the text itself only where
-    it is not plain ``YYYY-MM-DDThh:mm:ss.ffffff`` from ERFA (see
+    The text itself is read only where it is not plain
+    ``YYYY-MM-DDThh:mm:ss.ffffff`` from ERFA (see
     :func:`~keepout.ccsds.epochs.utc_fields`).
 
     Raises
@@ -285,19 +280,14 @@ def _minutes_since_epoch(
 class Sgp4Propagator:
     """SGP4 states of many objects at many times, in one vectorised call.
 
-    Each object is initialised once, from its OMM, exactly as
-    :func:`satrec_of` does (WGS-72 constants, the record
-    :func:`sgp4.omm.initialize` makes); :meth:`propagate` then runs the
-    compiled SGP4 of the ``sgp4`` package (``SatrecArray``) over every object
-    and time, and returns TEME positions [m] and velocities [m/s] with SGP4's
-    error codes (non-zero codes come with NaN states). Each state is the one
-    ``Satrec.sgp4`` gives for its object and time, independent of the other
-    objects and times.
+    Each object is initialised once, as :func:`satrec_of` does. Each state is
+    the one ``Satrec.sgp4`` gives for its object and time, in TEME, with SGP4's
+    error code.
 
-    Times are offsets in SI seconds from a reference epoch; they are added on
+    Times are offsets in SI seconds from a reference epoch. They are added on
     TAI and converted to the UTC Julian dates SGP4 takes, so a leap second
-    inside the grid is counted. (SGP4 itself counts its time since the
-    element epoch in UTC days, as Vallado's reference code does.)
+    inside the grid is counted. (SGP4 itself counts its time since the element
+    epoch in UTC days, as Vallado's reference code does.)
 
     A pickled propagator holds its OMMs and is initialised again when it is
     unpickled (about 0.1 ms per object).
@@ -338,9 +328,8 @@ class Sgp4Propagator:
     ) -> tuple[Self, IndexArray, list[tuple[int, UnsupportedElements]]]:
         """A propagator of the element sets SGP4 can be initialised with.
 
-        Unlike the constructor, an element set SGP4 cannot be initialised
-        with is set aside instead of failing the others; each is initialised
-        once.
+        Unlike the constructor, it sets aside an element set that SGP4 cannot be
+        initialised with, instead of failing for all of them.
 
         Parameters
         ----------
@@ -391,24 +380,8 @@ class Sgp4Propagator:
     def subset(self, indices: npt.ArrayLike) -> Self:
         """A propagator of some of the objects, sharing their SGP4 records.
 
-        Parameters
-        ----------
-        indices
-            Positions of the objects to keep, in the order wanted; a
-            one-dimensional array of integers in ``[0, len(self))``
-            (repeats allowed).
-
-        Returns
-        -------
-        Sgp4Propagator
-            The chosen objects; no object is initialised again.
-
-        Raises
-        ------
-        ValueError
-            If ``indices`` are not integers in one dimension.
-        IndexError
-            If an index is outside ``[0, len(self))``.
+        Arguments and errors as for
+        :meth:`~keepout.propagation.base.Propagator.subset`.
         """
         chosen = object_indices(indices, len(self))
         subset = object.__new__(type(self))
@@ -419,26 +392,12 @@ class Sgp4Propagator:
         return subset
 
     def propagate(self, epoch: Time, offsets: npt.ArrayLike) -> Ephemeris:
-        """TEME states of every object at ``epoch + offsets``.
+        """TEME states of every object at ``epoch + offsets``, with SGP4's error
+        codes.
 
-        Parameters
-        ----------
-        epoch
-            Reference epoch; one time, in any time scale.
-        offsets
-            Seconds elapsed since ``epoch``; a number is one offset.
-
-        Returns
-        -------
-        Ephemeris
-            Positions [m] and velocities [m/s] in TEME, shape ``(N, T, 3)``,
-            and SGP4's error codes, shape ``(N, T)``.
-
-        Raises
-        ------
-        ValueError
-            If ``epoch`` is not one time or the offsets are not finite
-            numbers in at most one dimension.
+        Arguments and errors as for
+        :meth:`~keepout.propagation.base.Propagator.propagate`; no time is out of
+        range.
         """
         checked = time_offsets(epoch, offsets)
         errors, r, v = _si_states(*self._array.sgp4(*_utc_dates(epoch, checked)))
@@ -447,35 +406,18 @@ class Sgp4Propagator:
     def radius_bounds(self, start: Time, duration: float) -> RadiusBounds:
         """Bounds on each object's SGP4 distance from the Earth's centre.
 
-        Derived from SGP4's own equations, without propagating: the secular
-        semi-major axis and eccentricity over the span (SGP4's drag
-        polynomials; for deep-space objects SGP4's own secular elements every
-        6 h, lunisolar and resonance terms included), widened by bounds on
-        SGP4's periodic terms (J2 short period, J3 long period, lunisolar).
-        On the public catalog of October 2026 over 7 days no propagated
-        radius falls outside; in LEO the bounds are a median of 3.6 km below
-        the lowest and 3.3 km above the highest radius.
+        They come from SGP4's own equations, without propagating a time grid: the
+        secular semi-major axis and eccentricity over the span, widened by bounds on
+        SGP4's periodic terms. An object that cannot be bounded gets ``0`` and
+        ``inf``: SGP4 fails at a time the bound samples, drag would take the orbit
+        to nothing, or an eccentricity would reach 1.
 
-        Parameters
-        ----------
-        start
-            Start of the span; one time, in any time scale.
-        duration
-            Length of the span [s], finite and >= 0.
+        On the public catalog of October 2026 over 7 days no propagated radius falls
+        outside. In LEO the bounds are a median of 3.6 km below the lowest and
+        3.3 km above the highest radius.
 
-        Returns
-        -------
-        RadiusBounds
-            Lowest and highest radius [m] of each object over the span;
-            ``0`` and ``inf`` for an object that cannot be bounded (SGP4
-            fails at a time the bound samples, drag would take the orbit to
-            nothing, or an eccentricity would reach 1).
-
-        Raises
-        ------
-        ValueError
-            If ``start`` is not one time or ``duration`` is not finite and
-            >= 0.
+        Arguments and errors as for
+        :meth:`~keepout.propagation.base.Propagator.radius_bounds`.
         """
         require_non_negative(duration, "duration")
         jd, fraction = _utc_dates(start, time_offsets(start, [0.0, duration]))

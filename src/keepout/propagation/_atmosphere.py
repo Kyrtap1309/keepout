@@ -60,19 +60,11 @@ read_only(_BASE_ALTITUDE, _BASE_DENSITY, _SCALE_HEIGHT)
 
 
 def density(altitude: FloatArray) -> FloatArray:
-    """Density of the air at altitudes above the Earth.
+    """Density of the air [kg/m³] at ``altitude`` [m] above the Earth, in the
+    shape of ``altitude``.
 
-    Parameters
-    ----------
-    altitude
-        Altitudes [m], of any shape.
-
-    Returns
-    -------
-    FloatArray
-        Density [kg/m³], in the shape of ``altitude``. Above 1000 km the last
-        row of the table goes on; at or below 0 m it is the sea-level density,
-        so a state inside the Earth stays finite.
+    Above 1000 km the last row of the table goes on. At or below 0 m it is the
+    sea-level density, so a state inside the Earth stays finite.
     """
     height = np.maximum(altitude, 0.0)
     band = np.searchsorted(_BASE_ALTITUDE, height, side="right") - 1

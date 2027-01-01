@@ -2,24 +2,23 @@
 
 The same 1-D integral as :mod:`keepout.pc.foster`, taken over the whole chord
 range ``u = R t`` (``R`` the hard-body radius), ``t`` in ``[-1, 1]``, and
-written as
+written as:
 
     Pc = R^2 * integral of [N(Rt) * M(h) / h] * sqrt(1 - t^2) dt,   h = R sqrt(1 - t^2)
 
 which Gauss-Chebyshev quadrature of the second kind integrates with fixed
-nodes (Elrod 2019, as used by NASA CARA). ``M(h) / h`` stays finite at the
-edge because ``M`` vanishes linearly there.
-
-The ``n`` nodes are ``t_k = cos(theta_k)``, ``theta_k = k pi / (n + 1)``, with
-weights ``pi / (n + 1) sin^2(theta_k)``. With ``h_k = R sin(theta_k)`` the rule
-reads
+nodes (Elrod 2019, as used by NASA CARA). The ``n`` nodes are ``t_k =
+cos(theta_k)``, ``theta_k = k pi / (n + 1)``, with weights ``pi / (n + 1)
+sin^2(theta_k)``. With ``h_k = R sin(theta_k)`` the rule reads:
 
     Pc ~ R pi / (n + 1) * sum of N(R cos theta_k) M(R sin theta_k) sin theta_k
 
-so no division by ``h`` is needed. The nodes of order ``n`` are the even ones of
-order ``2n + 1``: by default the order adapts along that nested sequence,
-starting high enough to resolve the Gaussian along ``u``, and each step only
-evaluates the new nodes, until two orders agree to :data:`ELROD_RTOL`.
+so no division by ``h`` is needed. The nodes of order ``n`` are the even ones
+of order ``2n + 1``. By default the order adapts along that nested sequence
+until two orders agree to :data:`ELROD_RTOL`, and each step only evaluates
+the new nodes.
+
+The guide: ``docs/pc-2d.md``.
 """
 
 from __future__ import annotations

@@ -1,14 +1,14 @@
 """Quadrature over the hard-body sphere for a Gaussian density on it.
 
 The collision rate integrates ``N(R x; r, A)`` times a smooth flux over the
-unit sphere ``|x| = 1``. When the smallest standard deviation of ``A`` is much
-smaller than ``R`` the density is concentrated in a thin band or small blobs,
-which a fixed rule (e.g. Lebedev) under-resolves. The rule here puts the pole
-on the narrowest axis ``e1``: the density then varies fast only in ``theta``,
-near ``R cos(theta) = r . e1``, so Gauss-Legendre panels in ``theta`` cluster
-there; in ``phi`` the density varies on the scale of the second standard
-deviation, which sets the spacing of the periodic trapezoid rule (spectrally
-accurate for smooth periodic integrands).
+unit sphere ``|x| = 1``. The product rule here puts the pole on the
+narrowest axis ``e1`` of ``A``. The density then varies fast only in
+``theta``, near ``R cos(theta) = r . e1``, where the Gauss-Legendre panels
+cluster. In ``phi`` it varies on the scale of the second standard deviation,
+which sets the spacing of the periodic trapezoid rule.
+
+Why a fixed rule does not do: "Implementation: the sphere integral" in
+``docs/pc-3d.md``.
 """
 
 from __future__ import annotations
@@ -106,23 +106,13 @@ def sphere_grids(
     hard_body_radius: float,
 ) -> list[SphereGrid]:
     """Product rules on the unit sphere for ``m`` Gaussians ``N(R x; mean, A)``,
-    one per Gaussian, ``R`` the hard-body radius.
+    one per Gaussian, ``R`` the hard-body radius [m].
 
-    Each theta panel has :data:`PANEL_ORDER` Gauss-Legendre nodes; the phi
-    spacing is :data:`PHI_RESOLUTION` of (second sigma) / ``R``, with
-    between :data:`MIN_PHI` and :data:`MAX_PHI` nodes. Batched over the
-    Gaussians; only the panels, whose number differs between them, are split
-    at the end.
-
-    Parameters
-    ----------
-    variances
-        Eigenvalues ``(m, 3)`` of the 3x3 position covariances [m^2],
-        ascending.
-    along
-        Components ``(m,)`` of the means along their narrowest axes [m].
-    hard_body_radius
-        Hard-body radius [m]: the radius of the sphere.
+    ``variances`` are the ascending eigenvalues ``(m, 3)`` of the position
+    covariances [m^2], ``along`` the components ``(m,)`` of the means along
+    their narrowest axes [m]. Each theta panel has :data:`PANEL_ORDER`
+    Gauss-Legendre nodes; the phi spacing is :data:`PHI_RESOLUTION` of (second
+    sigma) / ``R``, with between :data:`MIN_PHI` and :data:`MAX_PHI` nodes.
     """
     deviations = np.sqrt(np.clip(variances, 0.0, None))
     offsets = np.array([sign * width for width in BAND_WIDTHS for sign in (-1.0, 1.0)])

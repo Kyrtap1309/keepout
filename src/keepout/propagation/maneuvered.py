@@ -140,21 +140,19 @@ def _bend_bounds(difference: CubicHermiteSpline) -> FloatArray:
 class ManeuveredPropagator:
     """The states of one object with an along-track burn, in its base's frame.
 
-    Before the burn a state is the base's, exactly. From the burn on it is
-    the base's plus a difference: from the base's state at the burn, in GCRF,
-    the orbits with and without an impulse along the velocity go through one
-    :func:`~keepout.propagation.cowell.integrate` to nodes at most ``step``
-    apart, with zonal gravity to degree 6 and no drag, and a cubic Hermite
-    spline of the position difference is kept, with the velocity difference
-    as its slope. The difference therefore depends on the object and the time
-    alone, as :class:`~keepout.propagation.base.Propagator` requires. The
-    velocity is the spline's slope, continuous over the nodes. An error of the
-    base stays, with its NaN state, and the integration ignores it; the state
-    at the burn must have none.
+    Before the burn a state is the base's, exactly. From the burn on it is the
+    base's plus a difference. From the base's state at the burn, in GCRF, the
+    orbits with and without an impulse along the velocity go through one
+    :func:`~keepout.propagation.cowell.integrate`, with zonal gravity to degree
+    6 and no drag, to nodes at most ``step`` apart. A cubic Hermite spline of
+    the position difference is kept, with the velocity difference as its slope.
+    The velocity of a state is the spline's slope, continuous over the nodes. An
+    error of the base stays, with its NaN state, and the integration ignores it;
+    the state at the burn must have none.
 
     Against a Cowell integration of the whole orbit after the burn, the
-    difference is off by metres at 1 m/s over 7 days. The measurements are
-    under "Re-screen" in ``docs/maneuver.md``.
+    difference is off by metres at 1 m/s over 7 days (measured under "Re-screen"
+    in ``docs/maneuver.md``).
 
     Times after ``burn_time + horizon`` have no state: :meth:`propagate` and
     :meth:`radius_bounds` refuse them, so that a window past the horizon never
@@ -165,12 +163,12 @@ class ManeuveredPropagator:
 
     A burn at a time inside the window of a screening is a kink in the
     primary's path, which the search's bound on accelerations does not
-    include; up to half a grid step's worth of m/s (60 m/s by default) it is
+    include. Up to half a grid step's worth of m/s (60 m/s by default) it is
     within :data:`~keepout.screening.tca.PERTURBATION`. A burn at the start of
-    the window is no kink in the grid's states, but a central difference
-    reads positions up to 2 s before the window, so ``f`` within 2 s after
-    the burn straddles it: positions stay continuous, and the TCA of such a
-    minimum moves by about ``2 s * delta_v / relative speed``.
+    the window is no kink in the grid's states, but a central difference reads
+    positions up to 2 s before the window, so the search's ``rho . drho/dt``
+    within 2 s after the burn straddles it. Positions stay continuous, and the
+    TCA of such a minimum moves by about ``2 s * delta_v / relative speed``.
 
     A pickled propagator holds its base and its spline, about 150 kB per day
     at 60 s; only the base is initialised again.
@@ -258,26 +256,11 @@ class ManeuveredPropagator:
         return f"{type(self).__name__}({len(self)} objects)"
 
     def subset(self, indices: npt.ArrayLike) -> Self:
-        """A propagator of some of the objects, sharing the spline.
+        """A propagator of the same object, once per index, sharing the spline:
+        nothing is integrated again.
 
-        Parameters
-        ----------
-        indices
-            Positions of the objects to keep, in the order wanted; a
-            one-dimensional array of integers in ``[0, len(self))``
-            (repeats allowed, each the same object).
-
-        Returns
-        -------
-        ManeuveredPropagator
-            The chosen objects; nothing is integrated again.
-
-        Raises
-        ------
-        ValueError
-            If ``indices`` are not integers in one dimension.
-        IndexError
-            If an index is outside ``[0, len(self))``.
+        Arguments and errors as for
+        :meth:`~keepout.propagation.base.Propagator.subset`.
         """
         subset = object.__new__(type(self))
         subset._base = self._base.subset(indices)
@@ -287,27 +270,12 @@ class ManeuveredPropagator:
         return subset
 
     def propagate(self, epoch: Time, offsets: npt.ArrayLike) -> Ephemeris:
-        """States of the object at ``epoch + offsets``, in the base's frame.
+        """States of the object at ``epoch + offsets``, in the base's frame and with
+        the base's error codes.
 
-        Parameters
-        ----------
-        epoch
-            Reference epoch; one time, in any time scale.
-        offsets
-            Seconds elapsed since ``epoch``; a number is one offset.
-
-        Returns
-        -------
-        Ephemeris
-            Positions [m] and velocities [m/s], shape ``(N, T, 3)``, and the
-            base's error codes, shape ``(N, T)``.
-
-        Raises
-        ------
-        ValueError
-            If ``epoch`` is not one time, the offsets are not finite numbers
-            in at most one dimension, or one is more than 1 microsecond after
-            the horizon.
+        Arguments and errors as for
+        :meth:`~keepout.propagation.base.Propagator.propagate`; a time more than
+        1 microsecond after the horizon is a :class:`ValueError` too.
         """
         seconds = time_offsets(epoch, offsets)
         times = seconds + elapsed_seconds(self._burn_time, epoch)
@@ -323,30 +291,17 @@ class ManeuveredPropagator:
         return Ephemeris(epoch, seconds, r, v, states.errors, self.frame)
 
     def radius_bounds(self, start: Time, duration: float) -> RadiusBounds:
-        """The base's bounds on the radius, widened by the burn's difference.
+        """Bounds on the radius of the object with its burn.
 
-        Parameters
-        ----------
-        start
-            Start of the span; one time, in any time scale.
-        duration
-            Length of the span [s], finite and >= 0.
+        The radius after the burn is sampled at most 10 s apart, and its range
+        widened by a bound on its curvature between the samples: within tens of
+        metres of the true range. Where the base fails in the span, the result is
+        the base's bounds moved out by the largest difference instead, which is far
+        wider. ``lowest`` is clipped at 0.
 
-        Returns
-        -------
-        RadiusBounds
-            The range of the radius after the burn at samples at most 10 s
-            apart, widened by a bound on its curvature between them: within tens
-            of metres of the true range.
-            In a span where the base fails, the base's bounds moved out by the
-            largest difference ``|d|`` instead, which most of a difference,
-            along the track, leaves far wider. ``lowest`` is clipped at 0.
-
-        Raises
-        ------
-        ValueError
-            If ``start`` is not one time, ``duration`` is not finite and
-            >= 0, or the span ends more than 1 microsecond after the horizon.
+        Arguments and errors as for
+        :meth:`~keepout.propagation.base.Propagator.radius_bounds`; a span that ends
+        more than 1 microsecond after the horizon is a :class:`ValueError` too.
         """
         require_single_time(start, "start")
         require_non_negative(duration, "duration")

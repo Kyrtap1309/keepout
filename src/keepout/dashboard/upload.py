@@ -1,14 +1,9 @@
 """CDM files uploaded on the dashboard: ingested all or none, then a
 ``refresh`` job per event they touched.
 
-Every file is read and parsed before anything is stored: a file over
-:data:`MAX_FILE_BYTES` (or gzip data that decompresses to more), more than
-:data:`MAX_FILES` files, a file that is not UTF-8 text or not a CDM, and a
-``MESSAGE_ID`` stored with other content each stop the whole upload, with an
-error naming the file. Otherwise the CDMs are stored in one
-:meth:`~keepout.store.Store.ingest` and the Pc their events lack is queued
-for the worker (:meth:`~keepout.store.JobQueue.submit_refresh`): the
-dashboard computes none.
+Every file is read and parsed before anything is stored, so one bad file stops
+the whole upload, with an error naming it. The Pc are left to the worker
+(:meth:`~keepout.store.JobQueue.submit_refresh`): the dashboard computes none.
 """
 
 from __future__ import annotations
@@ -37,11 +32,10 @@ __all__ = [
 ]
 
 MAX_FILE_BYTES: Final = MAX_UPLOAD_MB * 1024 * 1024
-"""Most bytes an uploaded file holds, and most its data holds once
-decompressed if it is gzip data (:func:`keepout.cdm.decode_text`):
-:data:`keepout._environment.MAX_UPLOAD_MB` in Streamlit's MB of 2^20
-bytes, the limit its uploader enforces too, checked again here for gzip
-data."""
+"""Most bytes an uploaded file holds, and most its data holds once decompressed
+if it is gzip data (:func:`keepout.cdm.decode_text`). It is the limit
+Streamlit's uploader enforces too (:data:`keepout._environment.MAX_UPLOAD_MB`,
+in MB of 2^20 bytes), checked again here for gzip data."""
 
 MAX_FILES: Final = 50
 """Most files one upload holds."""
@@ -51,16 +45,11 @@ ORIGIN_PREFIX: Final = "upload:"
 
 
 class UploadError(NamedTuple):
-    """An error of an upload.
+    """An error of an upload: ``message``, which does not repeat the name of
+    the ``file`` it is of.
 
-    Parameters
-    ----------
-    file
-        The name of the file it is of; ``None`` when it is not of one file
-        (too many files, a store error of no uploaded CDM, a job that could
-        not be queued).
-    message
-        The error, not repeating the file's name.
+    ``file`` is ``None`` when the error is not of one file: too many files, a
+    store error of no uploaded CDM, a job that could not be queued.
     """
 
     file: str | None
@@ -69,18 +58,9 @@ class UploadError(NamedTuple):
 
 @dataclass(frozen=True, slots=True)
 class UploadResult:
-    """What an upload did.
-
-    Parameters
-    ----------
-    report
-        What the ingest stored; ``None`` if nothing was ingested.
-    errors
-        Each error, naming its file if it is of one.
-    jobs
-        The id of each ``refresh`` job queued, or already queued or
-        running, for the events the upload touched.
-    """
+    """What an upload did: the ``report`` of the ingest (``None`` if nothing
+    was ingested), the ``errors``, and the ids of the ``refresh`` ``jobs``
+    queued, or already queued or running, for the events it touched."""
 
     report: IngestReport | None
     errors: tuple[UploadError, ...]
@@ -119,29 +99,16 @@ def _named(error: KeepoutError, messages: Sequence[CdmInput]) -> UploadError:
 def ingest_upload(
     store: Store, settings: Settings, files: Sequence[tuple[str, bytes]]
 ) -> UploadResult:
-    """Store uploaded CDM files and queue the Pc their events lack.
+    """Store uploaded CDM files and queue the Pc their events lack for
+    ``settings``.
 
-    Every file is parsed first; on any error nothing is stored. Otherwise
-    the CDMs are ingested in one transaction (all or none), then a
-    ``refresh`` job is submitted for each event they belong to: none for an
-    event whose Pc are all cached, the same job for one already queued or
-    running.
+    Each file is (name, bytes): KVN or XML, UTF-8, gzip-compressed or not; at
+    most :data:`MAX_FILES`, each at most :data:`MAX_FILE_BYTES`. On any error
+    nothing is stored. Otherwise the CDMs are ingested in one transaction, then
+    a ``refresh`` job is submitted for each event they belong to (none if its
+    Pc are all cached).
 
-    Parameters
-    ----------
-    store
-        The store to ingest into.
-    settings
-        The settings the Pc are computed with.
-    files
-        Each file as (name, bytes): KVN or XML, UTF-8, gzip-compressed or
-        not; at most :data:`MAX_FILES`, each at most :data:`MAX_FILE_BYTES`.
-
-    Returns
-    -------
-    UploadResult
-        What was ingested and queued, and every error, each naming its
-        file. Errors are returned, never raised: the page shows them.
+    Errors are returned, never raised: the page shows them.
     """
     if len(files) > MAX_FILES:
         message = f"at most {MAX_FILES} files per upload, not {len(files)}"

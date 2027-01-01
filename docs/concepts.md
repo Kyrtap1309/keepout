@@ -40,7 +40,7 @@ keepout does each step:
 | Step | keepout | Guide |
 |---|---|---|
 | Screening | `screen`, `keepout screen` | [Screening](screening.md) |
-| CDMs | `keepout.cdm`, and the [synthetic operator](synthetic.md) on public data | [Getting started](index.md#reading-a-cdm) |
+| CDMs | `keepout.cdm`, and the [synthetic operator](synthetic.md) on public data | [Working with CDMs](cdm.md) |
 | Pc | `compute_pc` | [2-D Pc](pc-2d.md), [3-D, Monte Carlo and maximum Pc](pc-3d.md) |
 | Risk | `assess`, `keepout assess` | [Risk assessment](risk.md) |
 | Manoeuvre | `plan_maneuver`, `keepout maneuver` | [Manoeuvre planning](maneuver.md) |
@@ -232,8 +232,9 @@ that assumption implies, not the real risk
 
 **Store, job, worker**
 :   The conjunction store is a SQLite file keeping events, their CDMs and
-    Pc. A job is a manoeuvre plan queued in it; a worker computes the jobs
-    ([The conjunction store](store.md)).
+    Pc. A job is work queued in it, a manoeuvre plan or an event's missing
+    Pc; a worker computes the jobs
+    ([Background jobs](store.md#background-jobs)).
 
 **Synthetic operator, assumed covariance**
 :   keepout acting as a conjunction assessment service on public data: it

@@ -22,6 +22,7 @@ from keepout.dashboard.upload import MAX_FILES, UploadResult, ingest_upload
 from keepout.dashboard.widgets import (
     job_status,
     page_context,
+    page_title,
     read_jobs,
     shared_store,
     show_error,
@@ -125,13 +126,14 @@ def _row(summary: EventSummary, as_of: Time, *, past: bool) -> dict[str, object]
     origin = summary.provenance
     job = summary.active_job
     row: dict[str, object] = {
+        # What to act on comes first: a narrow screen shows no more.
         "Event": event_url(summary.event_id),
-        "Objects": f"{summary.object1} / {summary.object2}",
-        "TCA (UTC)": utc(summary.tca),
+        "Risk": text.assessment_text(summary.assessment),
         "Until TCA": text.countdown(summary.tca, as_of),
         "Latest Pc": pc_cell(summary.latest, missing=text.NOT_COMPUTED),
+        "Objects": f"{summary.object1} / {summary.object2}",
+        "TCA (UTC)": utc(summary.tca),
         "Provenance": None if origin is None else PROVENANCE_LABELS[origin],
-        "Risk": text.assessment_text(summary.assessment),
         "CDMs": summary.cdm_count,
         "Job": None if job is None else text.british(job.value),
     }
@@ -144,7 +146,19 @@ _COLUMNS = {
     "Event": st.column_config.LinkColumn(
         display_text=r"event=(.*)$", pinned=True, help="The event's page"
     ),
-    "Latest Pc": st.column_config.TextColumn(alignment="right"),
+    "Risk": st.column_config.TextColumn(
+        help="The risk level of the latest Pc, and the action recommended"
+    ),
+    "Until TCA": st.column_config.TextColumn(
+        help="The time left to the closest approach (TCA)"
+    ),
+    "Latest Pc": st.column_config.TextColumn(
+        alignment="right", help="The probability of collision, from the latest CDM"
+    ),
+    "TCA (UTC)": st.column_config.TextColumn(help="The time of closest approach"),
+    "Provenance": st.column_config.TextColumn(
+        help="What the Pc rests on: the CDM's covariances, or assumed ones"
+    ),
     "CDMs": st.column_config.NumberColumn(format="%d"),
     "Manoeuvre": st.column_config.LinkColumn(
         display_text="Planner", help="The event's manoeuvre planner"
@@ -172,7 +186,11 @@ def _move(step: int) -> None:
 
 
 def _pager(page: SummaryPage) -> None:
-    """Where the page is in the list, and buttons to the pages around it."""
+    """Where the page is in the list, and buttons to the pages around it; on a
+    list of one page, how many events it has."""
+    if len(page.items) == page.total:
+        st.caption(plural(page.total, "event"))
+        return
     first = page.offset + 1
     last = page.offset + len(page.items)
     st.caption(f"Events {first} to {last} of {page.total}")
@@ -224,7 +242,7 @@ def _events(ctx: DashboardContext) -> None:
 def main() -> None:
     """The events page."""
     ctx = page_context()
-    st.title("Events")
+    page_title("Events")
     _upload(ctx)
     _events(ctx)
 

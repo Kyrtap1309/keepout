@@ -1,4 +1,3 @@
-import importlib
 import math
 import pickle
 import re
@@ -54,7 +53,6 @@ from keepout.pc._encounters import Encounters
 from keepout.pc._errors import MissingCovariance, UnusableOrbit
 
 # The package exports the function hall3d under the module's name.
-hall3d_module = importlib.import_module("keepout.pc.hall3d")
 
 
 @pytest.mark.parametrize(
@@ -150,6 +148,8 @@ def test_zero_relative_velocity_nc_matches_a_brute_force_count() -> None:
 
 
 def test_zero_relative_velocity_is_noted_as_an_upper_bound() -> None:
+    # The only note: without a relative velocity the straight-line duration
+    # is undefined, so it is no "long encounter" too.
     result = hall3d(side_by_side(), window=SIDE_BY_SIDE_WINDOW)
     assert result.diagnostics == (
         (
@@ -157,12 +157,6 @@ def test_zero_relative_velocity_is_noted_as_an_upper_bound() -> None:
             "hard-body sphere, so it is an upper bound on Pc"
         ),
     )
-
-
-def test_zero_relative_velocity_is_not_a_long_encounter() -> None:
-    # The straight-line duration is undefined without a relative velocity:
-    # the zero-velocity note above stands in for the long-encounter one.
-    assert not hall3d_module._is_long(side_by_side())
 
 
 @pytest.mark.validation

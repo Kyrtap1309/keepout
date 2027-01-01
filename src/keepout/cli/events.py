@@ -5,12 +5,12 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Mapping, Sequence
-from typing import TYPE_CHECKING, Final, Protocol
+from typing import TYPE_CHECKING, Protocol
 
 import typer
 from rich.table import Table
 
-from keepout._text import pc_cell
+from keepout._text import DIAGNOSTIC, pc_cell
 from keepout.cli.output import (
     ExitCode,
     JsonOut,
@@ -80,10 +80,6 @@ def events_table(events: Sequence[Assessed], title: str) -> Table:
     return rows
 
 
-_DIAGNOSTIC: Final = "diagnostic: "
-"""How :func:`keepout.risk.decide` starts a reason that is a Pc diagnostic."""
-
-
 def reasons(events: Sequence[Assessed], least: Action) -> list[str]:
     """Why each event with an action of at least ``least`` got it: a line
     per event, then each diagnostic of its Pc on a line of its own,
@@ -93,8 +89,8 @@ def reasons(events: Sequence[Assessed], least: Action) -> list[str]:
         decision = item.assessment.decision
         if decision.action < least:
             continue
-        diagnostics = [r for r in decision.reasons if r.startswith(_DIAGNOSTIC)]
-        others = [r for r in decision.reasons if not r.startswith(_DIAGNOSTIC)]
+        diagnostics = [r for r in decision.reasons if r.startswith(DIAGNOSTIC)]
+        others = [r for r in decision.reasons if not r.startswith(DIAGNOSTIC)]
         lines.append(
             f"{item.event.event_id}: {decision.action.label} ({'; '.join(others)})"
         )
@@ -152,22 +148,11 @@ def show_assessed(
     as_json: bool,
 ) -> None:
     """The output of ``keepout assess`` and ``keepout store add``: the events
-    table, the counts of actions and why each event needs more than
-    ``ignore``; then an exit with :attr:`ExitCode.MANEUVER` if one needs a
-    maneuver.
+    table, the counts of actions and why each event needs more than ``ignore``.
 
-    Parameters
-    ----------
-    assessed
-        The events and their assessments, in the table's order.
-    cdm_count
-        The CDMs read.
-    store
-        What the store did, as JSON values (``None`` without a store).
-    store_lines
-        The same for people, after the counts.
-    as_json
-        Whether ``--json`` was given.
+    ``cdm_count`` is the number of CDMs read, ``store`` what the store did, as
+    JSON values (``None`` without a store), and ``store_lines`` the same for
+    people.
 
     Raises
     ------

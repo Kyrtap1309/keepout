@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 import streamlit as st
 
+from keepout._linalg import sigma_axes, symmetric_part
 from keepout._text import pc_cell, plural, utc
 from keepout.dashboard.event_data import (
     EventView,
@@ -37,9 +38,11 @@ from keepout.dashboard.text import (
 from keepout.dashboard.widgets import (
     assessment_chip,
     back_links,
+    event_heading,
     event_or_stop,
     job_status,
     page_context,
+    page_title,
     provenance_badge,
     read_jobs,
     shared_store,
@@ -50,6 +53,7 @@ from keepout.errors import GeometryError, HardBodyRadiusError, KeepoutError
 from keepout.events import missing_hard_body_radius, time_to_tca
 from keepout.figures import PROVENANCE_LABELS
 from keepout.risk import RiskLevel, provenance
+from keepout.store import JobQueue
 from keepout.units import HOUR
 
 if TYPE_CHECKING:
@@ -91,16 +95,12 @@ def _why(assessment: Assessment) -> None:
     st.info(f"**{assessment.level.key} · {action}**, because:\n\n{reasons}")
 
 
-def _header(data: EventView) -> None:
+def _header(ctx: DashboardContext, data: EventView) -> None:
     """The event's objects, its TCA, the latest Pc with its provenance and
     the risk with the recommended action, and why."""
     event = data.detail.event
     latest = event.latest
-    st.markdown(
-        f"**{literal(event.primary_id)} / {literal(event.secondary_id)}** · TCA "
-        f"{utc(latest.tca)} UTC · "
-        f"{plural(len(event.cdms), 'CDM')}"
-    )
+    st.markdown(f"{event_heading(event, ctx.as_of)} · {plural(len(event.cdms), 'CDM')}")
     line = st.container(horizontal=True, vertical_alignment="center")
     observation = data.observations.get(latest.message_id)
     with line:
@@ -115,8 +115,6 @@ def _header(data: EventView) -> None:
 def _compute(ctx: DashboardContext, event_id: str) -> None:
     """Queue the refresh of the event's missing Pc (or find the one queued)
     and keep its job for the page; every Pc cached meanwhile reruns it."""
-    from keepout.store import JobQueue
-
     try:
         queue = JobQueue(shared_store(ctx.store_path))
         submission = queue.submit_refresh(event_id, ctx.settings)
@@ -190,13 +188,14 @@ def _cdm_row(data: EventView, cdm: Cdm, level: RiskLevel | None) -> dict[str, ob
     observation = data.observations.get(cdm.message_id)
     origin = None if observation is None else _provenance(observation, cdm)
     return {
-        "CDM": cdm.message_id,
         "Created (UTC)": utc(cdm.creation_date),
         "Before TCA (h)": time_to_tca(cdm) / HOUR,
         "Miss (m)": cdm.miss_distance,
         "Pc": pc_cell(observation, missing=NOT_COMPUTED),
         "Provenance": None if origin is None else PROVENANCE_LABELS[origin],
         "Risk": None if level is None else risk_text(level),
+        # Last and whole: the ids of an event's CDMs differ at their end.
+        "CDM": cdm.message_id,
     }
 
 
@@ -210,8 +209,6 @@ def _cdms(data: EventView) -> None:
             for cdm in data.detail.event.cdms
         ],
         column_config={
-            # A MESSAGE_ID is long: the other columns show beside it.
-            "CDM": st.column_config.TextColumn(width="medium"),
             "Before TCA (h)": st.column_config.NumberColumn(format="%.1f"),
             "Miss (m)": _METRES,
             "Pc": st.column_config.TextColumn(alignment="right"),
@@ -248,8 +245,8 @@ def _encounter(conjunction: Conjunction, *, max_pc: bool) -> None:
     if max_pc:
         st.caption("No covariance: the Pc shown is an upper bound (maximum Pc).")
     st.plotly_chart(encounter_plot(conjunction, max_pc=max_pc))
-    sigmas = np.sqrt(np.clip(np.linalg.eigvalsh(plane.covariance), 0.0, None))
-    x, z = plane.miss_vector.item(0), plane.miss_vector.item(1)
+    # Adding zero turns a rounded -0.0 into 0.0.
+    x, z = (round(plane.miss_vector.item(i), 1) + 0.0 for i in range(2))
     rows = [
         ("miss x [m]", x),
         ("miss z [m]", z),
@@ -257,6 +254,8 @@ def _encounter(conjunction: Conjunction, *, max_pc: bool) -> None:
         ("hard-body radius [m]", hbr),
     ]
     if not max_pc:
+        axes = sigma_axes(symmetric_part(plane.covariance))  # the minor first
+        sigmas = np.linalg.norm(axes, axis=1)
         rows += [
             ("1 sigma, major axis [m]", sigmas.item(1)),
             ("1 sigma, minor axis [m]", sigmas.item(0)),
@@ -320,9 +319,9 @@ def main() -> None:
     """The event page."""
     ctx = page_context()
     event_id, data = event_or_stop("Event", lambda event_id: _read(ctx, event_id))
-    st.title(f"Event {event_id}")
+    page_title(f"Event {event_id}")
     back_links()
-    _header(data)
+    _header(ctx, data)
     _to_planner(event_id, data.assessment)
     _trend(ctx, data)
     _cdms(data)

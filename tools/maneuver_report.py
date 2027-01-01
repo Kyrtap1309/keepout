@@ -36,6 +36,7 @@ from generated import (
     REPO,
     REPORTS,
     Machine,
+    ThresholdSettings,
     generated_notice,
     machine,
     machine_text,
@@ -47,6 +48,7 @@ from generated import (
     report_parser,
     second_text,
     significant,
+    summary_markers,
     table,
     threshold_settings,
     threshold_text,
@@ -95,8 +97,7 @@ if TYPE_CHECKING:
 PAGE: Final = REPO / "docs/maneuver-report.md"
 IMAGES: Final = REPO / "docs/img/maneuver"
 HEATMAP: Final = "heatmap.svg"
-START: Final = "<!-- maneuver-report-summary:start -->"
-END: Final = "<!-- maneuver-report-summary:end -->"
+START, END = summary_markers("maneuver-report")
 TOOL: Final = "tools/maneuver_report.py"
 
 HBR_COLUMN: Final = "HBR_m"
@@ -206,7 +207,7 @@ class Demonstration(TypedDict):
     """Whether ``keepout maneuver`` would recommend a burn (exit status 0)."""
 
 
-class Settings(TypedDict):
+class Settings(ThresholdSettings):
     """The report's settings."""
 
     cdm: str
@@ -216,9 +217,6 @@ class Settings(TypedDict):
     """CARA's test table, or ``--hbr``."""
     target_pc: float
     grid: Grid
-    green_below: float
-    red_from: float
-    basis: str
 
 
 class Timings(Machine):

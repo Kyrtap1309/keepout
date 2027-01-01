@@ -286,6 +286,8 @@ def add_data_commands(
         "verify", help="check the committed files against each other (offline)"
     )
     verify.add_argument("--data", type=Path, default=data)
+    # What build_or_verify takes of both commands.
+    verify.set_defaults(raw=None, check=True)
     return build
 
 
@@ -300,7 +302,8 @@ def build_or_verify(
     tool: str,
 ) -> int:
     """The ``build`` command (or with ``check`` its verification), or
-    ``verify`` when there is no ``raw``.
+    ``verify`` when there is no ``raw`` (``check`` then), as
+    :func:`add_data_commands` parses them.
 
     ``build`` makes the inputs of the files ``from_raw`` (the ``RAW``
     directory), ``verify`` ``from_data`` (the committed data in ``data``),
@@ -315,6 +318,6 @@ def build_or_verify(
     stored = files(data, inputs)
     return write_or_check(
         {data / name: content for name, content in stored.items()},
-        check=check or raw is None,
+        check=check,
         tool=f"{tool} build",
     )

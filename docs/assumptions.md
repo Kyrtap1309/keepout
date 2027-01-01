@@ -69,8 +69,8 @@ zero.
 With these numbers a LEO element set four days old has an along-track
 sigma of about 13 km. The
 [synthetic operator report](synthetic-operator.md#covariance-model) gives
-the along-track sigmas at the TCAs of its week. Every parameter can be
-replaced:
+the along-track sigmas at the TCAs of its week. This prints the model's
+assumptions for the ISS:
 
 ```python
 from astropy.time import Time
@@ -81,13 +81,8 @@ from keepout.synthetic import OrbitRegime, RegimeParameters, SyntheticCovariance
 catalog = keepout.omm.load("tests/screening/data/celestrak-public.csv.gz")
 iss = next(omm for omm in catalog if omm.catalog_number == 25544)
 when = Time("2026-10-10T00:00:00", scale="utc")
-print("\n".join(SyntheticCovarianceModel().comments(iss, when)))
 default = SyntheticCovarianceModel()
-leo = RegimeParameters(50.0, 200.0, 50.0, transverse_rate=0.01)
-mine = SyntheticCovarianceModel(
-    regimes={**default.regimes, OrbitRegime.LEO: leo}, safety_factor=1.0
-)
-print(f"{mine.sigmas(iss, when).transverse:.0f} m")
+print("\n".join(default.comments(iss, when)))
 ```
 
 ```text
@@ -99,13 +94,24 @@ Element set epoch 2026-10-06T00:20:47.860512 UTC, age +3.986 days
 Sigmas: R 0.204 km, T 12.899 km, N 0.252 km
 ```
 
+Each object of a synthetic CDM carries these six comment lines after
+`COVARIANCE_METHOD = DEFAULT`, so the message itself says how its
+covariance was made.
+
+Every parameter can be replaced:
+
+```python
+leo = RegimeParameters(50.0, 200.0, 50.0, transverse_rate=0.01)
+mine = SyntheticCovarianceModel(
+    regimes={**default.regimes, OrbitRegime.LEO: leo}, safety_factor=1.0
+)
+print(f"{mine.sigmas(iss, when).transverse:.0f} m")
+```
+
 ```text
 3644 m
 ```
 
-Each object of a synthetic CDM carries these six comment lines after
-`COVARIANCE_METHOD = DEFAULT`, so the message itself says how its
-covariance was made.
 [`covariance(omm, time)`](reference/synthetic.md#keepout.synthetic.SyntheticCovarianceModel.covariance)
 gives the `Covariance` at
 `time`, in RTN and in m².

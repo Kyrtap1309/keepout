@@ -44,19 +44,8 @@ _LINE_BREAK: Final = re.compile("[\n\r\v\f\x1c\x1d\x1e\x85\u2028\u2029]")
 
 
 def assignment(line: str) -> tuple[str, str] | None:
-    """Keyword and value (with its unit, if any) of a ``KEYWORD = value`` line.
-
-    Parameters
-    ----------
-    line
-        One line of a message, without surrounding blanks.
-
-    Returns
-    -------
-    tuple[str, str] | None
-        The keyword and the value without surrounding blanks, or None if the
-        line is not an assignment.
-    """
+    """Keyword and value (with its unit, if any) of a ``KEYWORD = value`` line
+    without surrounding blanks; None if the line is not one."""
     match = _ASSIGNMENT.match(line)
     if match is None:
         return None
@@ -64,18 +53,8 @@ def assignment(line: str) -> tuple[str, str] | None:
 
 
 def comment(line: str) -> str | None:
-    """Text of a ``COMMENT`` line, or None if the line is not a comment.
-
-    Parameters
-    ----------
-    line
-        One line of a message, without surrounding blanks.
-
-    Returns
-    -------
-    str or None
-        The comment's text, or None.
-    """
+    """Text of a ``COMMENT`` line without surrounding blanks; None if the line is
+    not a comment."""
     match = _COMMENT.match(line)
     if match is None:
         return None
@@ -83,19 +62,9 @@ def comment(line: str) -> str | None:
 
 
 def split_unit(text: str) -> tuple[str, str | None]:
-    """A value and its trailing ``[unit]``, if it has one.
+    """A value's text and its trailing ``[unit]``, or None if it has none.
 
     Text values must not be split: ``GOES 9 [P]`` is a name, not a unit.
-
-    Parameters
-    ----------
-    text
-        The value of an assignment.
-
-    Returns
-    -------
-    tuple[str, str | None]
-        The value's text and its unit, or None if it has none.
     """
     match = _UNIT.match(text)
     if match is None:
@@ -117,18 +86,6 @@ class KvnLine(NamedTuple):
 def read_lines(text: str, family: Family) -> Iterator[KvnLine]:
     """The comments and assignments of KVN ``text``, in order; blank lines
     are skipped.
-
-    Parameters
-    ----------
-    text
-        The message text.
-    family
-        The message family, whose parse error a malformed line raises.
-
-    Yields
-    ------
-    KvnLine
-        Each comment and assignment, in order.
 
     Raises
     ------
@@ -155,19 +112,8 @@ def read_lines(text: str, family: Family) -> Iterator[KvnLine]:
 def require_started(
     line: KvnLine, family: Family, version_keyword: str, *, started: bool
 ) -> None:
-    """A check that ``line`` comes after a message's first keyword,
-    ``version_keyword``.
-
-    Parameters
-    ----------
-    line
-        The line read.
-    family
-        The message family, whose parse error a misplaced line raises.
-    version_keyword
-        The keyword that starts each message of the family.
-    started
-        Whether a message has started before ``line``.
+    """A check that a message has started before ``line``: ``version_keyword``
+    must be its first keyword.
 
     Raises
     ------
@@ -187,24 +133,9 @@ def located_value(
 ) -> Located:
     """The value of an assignment, split from its unit unless it is text.
 
-    Text values keep brackets: ``GOES 9 [P]`` is a name, not a unit.
-
-    Parameters
-    ----------
-    spec
-        Table entry of the keyword, or None if the table has none.
-    text
-        The value of the assignment (see :func:`assignment`).
-    line
-        Line number of the assignment.
-    family
-        The message family; a keyword without a table entry has a text
-        value if its :attr:`~keepout.ccsds.message.Family.unknown_is_text`.
-
-    Returns
-    -------
-    Located
-        The value's text and unit, with where it was read.
+    Text values keep brackets: ``GOES 9 [P]`` is a name, not a unit. ``spec`` is
+    the keyword's table entry; without one (None) the value is text if the
+    family's :attr:`~keepout.ccsds.message.Family.unknown_is_text`.
     """
     if (spec is None and family.unknown_is_text) or (
         spec is not None and spec.kind == "str"
@@ -215,24 +146,8 @@ def located_value(
 
 
 def format_line(keyword: str, value: str, unit: str | None, family: Family) -> str:
-    """A ``KEYWORD = value [unit]`` line, the keyword padded to the family's
-    :attr:`~keepout.ccsds.message.Family.keyword_width`.
-
-    Parameters
-    ----------
-    keyword
-        The keyword.
-    value
-        Its value as message text.
-    unit
-        Its unit, or None to write none.
-    family
-        The message family.
-
-    Returns
-    -------
-    str
-        The KVN line, without a line ending.
+    """A ``KEYWORD = value [unit]`` line without a line ending, the keyword padded
+    to the family's :attr:`~keepout.ccsds.message.Family.keyword_width`.
 
     Raises
     ------

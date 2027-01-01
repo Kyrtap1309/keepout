@@ -11,14 +11,12 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from keepout.dashboard import plots
-from keepout.dashboard.context import open_existing
 from keepout.figures import encounter_figure, geometry_figure, trend_figure
-from keepout.risk import DEFAULT_DECISION_CONFIG, Provenance, provenance
+from keepout.risk import DEFAULT_DECISION_CONFIG
 from keepout.units import HOUR
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
-    from pathlib import Path
 
     import plotly.graph_objects as go
 
@@ -36,10 +34,8 @@ __all__ = [
     "geometry_plot",
     "is_max_pc",
     "latest_conjunction",
-    "read_event",
     "trend_of",
     "trend_plot",
-    "view_of",
 ]
 
 
@@ -47,15 +43,9 @@ __all__ = [
 class EventView:
     """What the event page shows of an event.
 
-    Parameters
-    ----------
-    detail
-        The event as the store has it: its CDMs, which Pc are not computed
-        and its refresh jobs.
-    observations
-        The cached Pc observation of each CDM that has one, by ``MESSAGE_ID``.
-    assessment
-        The event's risk; ``None`` unless every Pc is computed.
+    ``detail`` is the event as the store has it. ``observations`` holds the
+    cached Pc observation of each CDM that has one, by ``MESSAGE_ID``.
+    ``assessment`` is the event's risk, ``None`` unless every Pc is computed.
     """
 
     detail: EventDetail
@@ -63,45 +53,10 @@ class EventView:
     assessment: Assessment | None
 
 
-def view_of(detail: EventDetail, settings: Settings) -> EventView:
-    """The page's view of an event read from the store: assessed with the
-    settings' thresholds only when every Pc is computed, as the events list
-    does.
-
-    Parameters
-    ----------
-    detail
-        The event as :meth:`keepout.store.Store.detail` reads it.
-    settings
-        The settings it was read with.
-
-    Returns
-    -------
-    EventView
-        The view.
-    """
-    observations: dict[str, PcObservation] = {
-        message_id: item for message_id, item in detail.observations if item is not None
-    }
-    return EventView(detail, observations, detail.assessment(settings.thresholds))
-
-
 def event_view(store: Store, event_id: str, settings: Settings) -> EventView | None:
-    """An event read in one transaction, and its view.
-
-    Parameters
-    ----------
-    store
-        The store.
-    event_id
-        The store's id of the event.
-    settings
-        The settings of the cached Pc and their thresholds.
-
-    Returns
-    -------
-    EventView or None
-        The view; ``None`` if there is no such event.
+    """An event read in one transaction, assessed with the settings'
+    thresholds only when every Pc is computed, as the events list does;
+    ``None`` if there is no such event.
 
     Raises
     ------
@@ -111,55 +66,24 @@ def event_view(store: Store, event_id: str, settings: Settings) -> EventView | N
         If its stored CDMs no longer parse or make an event.
     """
     detail = store.detail(event_id, settings)
-    return None if detail is None else view_of(detail, settings)
-
-
-def read_event(store_path: Path, event_id: str, settings: Settings) -> EventView | None:
-    """:func:`event_view` of the store at ``store_path``, opened for it.
-
-    Raises
-    ------
-    StoreError
-        If the store cannot be opened or read.
-    CdmParseError, EventError
-        If its stored CDMs no longer parse or make an event.
-    """
-    with open_existing(store_path) as store:
-        return event_view(store, event_id, settings)
+    if detail is None:
+        return None
+    observations: dict[str, PcObservation] = {
+        message_id: item for message_id, item in detail.observations if item is not None
+    }
+    return EventView(detail, observations, detail.assessment(settings.thresholds))
 
 
 def trend_of(view: EventView) -> TrendFigure | None:
     """The event's Pc trend with its assessment's thresholds; ``None`` until
-    it is assessed.
-
-    Parameters
-    ----------
-    view
-        The event.
-
-    Returns
-    -------
-    TrendFigure or None
-        The figure's data.
-    """
+    it is assessed."""
     if view.assessment is None:
         return None
     return trend_figure(view.assessment)
 
 
 def trend_plot(figure: TrendFigure) -> go.Figure:
-    """The Pc trend drawn with Plotly, with the decision point.
-
-    Parameters
-    ----------
-    figure
-        The trend, e.g. of :func:`trend_of`.
-
-    Returns
-    -------
-    plotly.graph_objects.Figure
-        The plot.
-    """
+    """The Pc trend drawn with Plotly, with the decision point."""
     hours = DEFAULT_DECISION_CONFIG.decision_point / HOUR
     return plots.trend(figure, decision_point_hours=hours)
 
@@ -167,18 +91,6 @@ def trend_plot(figure: TrendFigure) -> go.Figure:
 def latest_conjunction(view: EventView, settings: Settings) -> Conjunction:
     """The latest CDM's conjunction with the settings' hard-body radius (or
     the CDM's) and policy, its encounter plane built.
-
-    Parameters
-    ----------
-    view
-        The event.
-    settings
-        The settings giving the hard-body radius and covariance policy.
-
-    Returns
-    -------
-    Conjunction
-        The conjunction; its ``plane`` is cached.
 
     Raises
     ------
@@ -199,61 +111,22 @@ def latest_conjunction(view: EventView, settings: Settings) -> Conjunction:
 
 def is_max_pc(view: EventView, conjunction: Conjunction) -> bool:
     """Whether the latest Pc is a maximum Pc, or both covariances are
-    unknown: no ellipse is drawn then.
-
-    Parameters
-    ----------
-    view
-        The event.
-    conjunction
-        Its latest CDM's conjunction.
-
-    Returns
-    -------
-    bool
-        Whether the plots leave out the covariance.
-    """
-    latest = view.detail.event.latest
-    observation = view.observations.get(latest.message_id)
-    if (
-        observation is not None
-        and provenance(observation, lambda: latest.header.comments) is Provenance.MAX_PC
-    ):
+    unknown: no ellipse is drawn then."""
+    observation = view.observations.get(view.detail.event.latest.message_id)
+    if observation is not None and observation.kind == "upper_bound":
         return True
     return len(conjunction.unknown_covariance) == 2
 
 
 def encounter_plot(conjunction: Conjunction, *, max_pc: bool) -> go.Figure:
-    """The encounter plane of a conjunction drawn with Plotly.
-
-    Parameters
-    ----------
-    conjunction
-        The conjunction, its plane built.
-    max_pc
-        Leave out the covariance ellipse (:func:`is_max_pc`).
-
-    Returns
-    -------
-    plotly.graph_objects.Figure
-        The plot.
-    """
+    """The encounter plane drawn with Plotly; ``max_pc`` leaves out the
+    covariance ellipses (:func:`is_max_pc`)."""
     figure = encounter_figure(conjunction.plane, conjunction.combined_hard_body_radius)
     return plots.encounter(figure, covariance=not max_pc)
 
 
 def geometry_of(conjunction: Conjunction) -> GeometryFigure:
     """The relative geometry at TCA of a conjunction.
-
-    Parameters
-    ----------
-    conjunction
-        The conjunction.
-
-    Returns
-    -------
-    GeometryFigure
-        The figure's data.
 
     Raises
     ------
@@ -265,18 +138,6 @@ def geometry_of(conjunction: Conjunction) -> GeometryFigure:
 
 
 def geometry_plot(figure: GeometryFigure, *, max_pc: bool) -> go.Figure:
-    """The geometry at TCA drawn with Plotly.
-
-    Parameters
-    ----------
-    figure
-        The geometry, e.g. of :func:`geometry_of`.
-    max_pc
-        Leave out the covariance ellipsoid (:func:`is_max_pc`).
-
-    Returns
-    -------
-    plotly.graph_objects.Figure
-        The plot.
-    """
+    """The geometry at TCA drawn with Plotly; ``max_pc`` leaves out the
+    covariance ellipsoid (:func:`is_max_pc`)."""
     return plots.geometry(figure, covariance=not max_pc)

@@ -15,17 +15,15 @@ the extra, `keepout dashboard` prints the line to install it and exits
 with status 1.
 
 !!! warning "For this machine only, by default"
-    The dashboard listens on 127.0.0.1 by default and has no
-    authentication: anyone who reaches its port, other users of a shared
-    machine included, can read every event, store CDMs and queue or cancel
-    jobs. `--host` makes it listen on another address (see
-    [Running it](#running-it)); give one other machines can reach only on a
-    network you trust, and never expose the port to the internet.
-    `docker compose` listens on all addresses inside the container but
-    publishes the port on the host's 127.0.0.1 only
-    ([Deployment](deployment.md)). From another machine, prefer an SSH
-    tunnel: `ssh -L 8501:127.0.0.1:8501 HOST`, then open
-    http://127.0.0.1:8501.
+    The dashboard has no authentication. Anyone who reaches its port, other
+    users of a shared machine included, can read every event, store CDMs and
+    queue or cancel jobs. So it listens on 127.0.0.1 by default.
+
+    `--host` makes it listen on another address (see
+    [Running it](#running-it)). Use one that other machines can reach only on
+    a network you trust, and never expose the port to the internet. From
+    another machine, prefer an SSH tunnel:
+    `ssh -L 8501:127.0.0.1:8501 HOST`, then open http://127.0.0.1:8501.
 
 ## Running it
 
@@ -90,9 +88,9 @@ keepout dashboard --store demo.db --settings examples/dashboard/settings.toml \
 
 Seen at the last issue, 7 events are still ahead; the other 5 are listed
 with the past ones. Every covariance is assumed (badge
-`assumed (GP age model)`), and every run screened the same element sets,
-so each event's Pc trend is flat: only the time to TCA, and so the
-decision, changes from one CDM to the next.
+`assumed (GP age model)`), and every run screened the same element sets. So
+each event's Pc trend is flat. Only the time to TCA, and so the decision,
+changes from one CDM to the next.
 
 `docker compose up` serves the same events with their Pc and a manoeuvre
 plan precomputed, and an update CDM to upload that turns one event red
@@ -112,13 +110,13 @@ two days before the 2009 collision: `docker compose --profile iridium up`
 
 Every page shows, at its top, the time it sees the data at:
 `Data as of 2026-10-07T12:00:00 UTC (fixed)`. By default it is the
-clock, read again on every page. `--as-of TIME` (or `KEEPOUT_AS_OF`; empty
-means the clock; a bad value is a usage error naming whichever gave it)
-fixes it, so that frozen
-data such as the demo's look as they did then, and the page says
-`(fixed)`. The time decides which events are past, how far each TCA is
-(`in 30 h`, `2.5 d ago`) and nothing else: the risk of an event comes from
-its CDMs, whatever the time.
+clock, read again on every page. `--as-of TIME` (or `KEEPOUT_AS_OF`) fixes
+it, and the page says `(fixed)`. Old data, such as the demo's, then look as
+they did at that time. An empty `KEEPOUT_AS_OF` means the clock.
+
+The time decides which events are past and how far each TCA is (`in 30 h`,
+`2.5 d ago`). It changes nothing else: the risk of an event comes from its
+CDMs.
 
 ## The pages
 
@@ -138,20 +136,24 @@ digits (`7.37e-06`). The pages spell "manoeuvre", also for keepout's
 
 A table of the events whose latest TCA is ahead, the soonest first. **Show
 past events** adds those whose TCA has gone by, in a table of their own
-under **Past events**, without a link to the planner. Each row has the
-latest Pc with its [provenance](#provenance-badges) and the risk, as
-[`keepout assess`](cli.md#assess) decides it, a coloured mark with the
-level and action in words, e.g. `🟡 yellow · monitor`. Without a level it
-says why: `not computed` (the store lacks a Pc for the settings), `failed`
-(the latest Pc could not be computed) or `issued after TCA`.
+under **Past events**, without a link to the planner.
+
+Each row starts with what to act on: the risk, the time left until TCA and
+the latest Pc. The risk is that of [`keepout assess`](cli.md#assess): a
+coloured mark with the level and action in words, e.g.
+`🟡 yellow · monitor`. Without a level it says why: `not computed` (the
+store lacks a Pc for the settings), `failed` (the latest Pc could not be
+computed) or `issued after TCA`. The objects, the TCA and the Pc's
+[provenance](#provenance-badges) follow. Hovering over a column's name says
+what it is.
 
 The page also takes CDM files: see [Uploading CDMs](#uploading-cdms).
 
 ### Event page
 
-One event, its latest Pc, its risk as a chip of the level's colour and
-the reasons for it, and the way to its manoeuvre planner: a button for a
-red event. Then:
+One event, how far its TCA is, its latest Pc, its risk as a chip of the
+level's colour and the reasons for it, and the way to its manoeuvre
+planner: a button for a red event. Then:
 
 - **Pc trend**: each CDM's Pc against the hours to TCA, with the
   thresholds and the decision point;
@@ -160,7 +162,8 @@ red event. Then:
 - **Encounter plane** of the latest CDM: the miss vector, the combined
   covariance's ellipses and the hard-body circle (see [2-D Pc](pc-2d.md));
 - **Geometry at TCA**: the secondary's motion in the primary's RTN frame,
-  with the 3-sigma ellipsoid and the hard-body sphere.
+  with the 3-sigma ellipsoid and the hard-body sphere, to scale. Drag to
+  turn it, scroll to zoom.
 
 With a maximum Pc (no covariance) the plots leave the covariance out and
 say so. The trend and the risk wait until every CDM of the event has its
@@ -169,17 +172,18 @@ Pc; the Pc the store has are shown meanwhile.
 ### Manoeuvre planner
 
 The plan of the event's latest CDM, as
-[`keepout maneuver --event ID`](cli.md#stored-events) shows it: whether a
-burn can be recommended (or that none is needed, when the baseline
-already meets the target), the smallest burn each way against the baseline,
-the heatmap of the Pc over burn time and Δv (its colour bar marks the
-target Pc) with its cells as a table under **Grid cells**, the plan's notes
-under **Notes**, each said once, and what the re-screen of each burn
-found, with a table of the new or closer approaches: each with its risk
-level in words and its assumed Pc.
-Without a stored catalog for the event
-(CDMs added with `store add`, not `screen --store`) there is no
-re-screen, and the page says so.
+[`keepout maneuver --event ID`](cli.md#stored-events) shows it:
+
+- whether a burn can be recommended, or that none is needed;
+- the smallest burn each way, next to the event without a burn;
+- a heatmap of the Pc over burn time and Δv, with its cells as a table under
+  **Grid cells**;
+- the plan's notes, under **Notes**;
+- what the re-screen of each burn found, with a table of the new or closer
+  approaches, each with its risk level and its assumed Pc.
+
+Without a stored catalog for the event (CDMs added with `store add`, not
+`screen --store`) there is no re-screen, and the page says so.
 
 **What if** plans the event for another target Pc or combined hard-body
 radius without changing the settings file. Its form starts from the
@@ -201,43 +205,33 @@ the badge says more.
 
 ## Uploading CDMs
 
-**Upload CDMs** on the Events list (open it, choose the files, then **Add
-to store**) takes CDM files, KVN or XML, plain or
-gzip-compressed: at most 50 files of 1 MB each, and a gzip file may not
-decompress to more than 1 MB. All are read before any is stored: a file
-over the limits, not UTF-8 text or not a CDM, or a `MESSAGE_ID` stored
-with other content stops the whole upload, and the error names the file.
-Otherwise every CDM joins its event, as with
-[`keepout store add`](cli.md#store), and a refresh job is queued for
-each event that lacks a Pc. The page says what it added and queued, and
-follows the jobs.
+**Upload CDMs** on the Events list takes CDM files, KVN or XML, gzipped or
+not. Open it, choose the files, then **Add to store**. An upload is at most
+50 files of 1 MB each, also once decompressed.
+
+All files are read before any is stored. One bad file stops the whole
+upload, and the error names it: a file over the limits, one that is not a
+CDM, or a `MESSAGE_ID` already stored with other content. Otherwise every
+CDM joins its event, as with [`keepout store add`](cli.md#store), and a
+refresh job is queued for each event that lacks a Pc. The page says what it
+added and queued, and follows the jobs.
 
 The worker then computes the Pc. Each upload is kept with its file name:
 its CDMs' origin is `upload:<file name>`.
 
 ## Jobs
 
-Every computation the dashboard asks for is a
-[background job](store.md#background-jobs) in the store, run by
-`keepout worker`:
+The dashboard queues every computation as a
+[background job](store.md#background-jobs) for `keepout worker`:
 
-- **Compute**, on an event whose Pc are not all computed for the
-  settings, queues a refresh job (`refresh` in `keepout jobs list`): the
-  worker computes the Pc its CDMs lack and caches them, as
-  `keepout store rebuild` would.
-- **Plan manoeuvre**, on the planner, queues a `maneuver` job (shown as
-  `manoeuvre`), as
-  `keepout maneuver --event ID --queue` does. **What if** queues one for
-  its own settings.
-- **Cancel** cancels a queued or running job, as `keepout jobs cancel`
-  does. If it cannot (the job has ended meanwhile), a toast says why.
+- **Compute**, on an event that lacks a Pc for the settings, queues the
+  missing Pc.
+- **Plan manoeuvre** and **What if**, on the planner, queue a plan.
+- **Cancel** cancels a queued or running job. If the job has ended
+  meanwhile, a message says so.
 
-Queueing is idempotent, as from the command line: nothing is queued for a
-result already cached, and the same job queued or running is shown
-instead of a second one. While a job shown is queued or running, its
-status is read again every 2 s; the page shows the result once it has
-succeeded, or the error if it failed. `keepout jobs list` lists the same
-jobs with their kind.
+A job's status is read again every 2 s while it is queued or running. Then
+the page shows the result, or the error if the job failed.
 
 ## Errors
 

@@ -1,8 +1,8 @@
 """CCSDS UTC epochs: reading and writing their text.
 
-:func:`parse_epoch` and :func:`format_epoch` read and write CCSDS UTC
-epochs, :func:`preparse_epochs` reads many at once, and :func:`utc_fields`
-gives the fields :func:`format_epoch` writes without the text. Epochs before
+:func:`parse_epoch` and :func:`format_epoch` read and write one epoch,
+:func:`preparse_epochs` reads many at once, and :func:`utc_fields` gives the
+fields :func:`format_epoch` writes without the text. Epochs before
 1972-01-01 are refused: CDMs and OMMs never carry them, and until then UTC
 stepped by fractions of a second, which ERFA's text conversion gets wrong.
 """
@@ -52,10 +52,12 @@ def parse_epoch(text: str) -> Time:
     Accepts ``YYYY-MM-DDThh:mm:ss[.f]`` and ``YYYY-DDDThh:mm:ss[.f]`` with an
     optional trailing ``Z``, from 1972 on. The returned Time keeps the number
     of fractional digits (at most nine, rounded) as its precision, so
-    :func:`format_epoch` writes it back unchanged. Every field must be in
-    range: a day past the end of its month or year, hour 24, or second 60
-    outside a UTC leap second is rejected rather than rolled over to another
-    time. Years a few years past ERFA's last leap second are accepted.
+    :func:`format_epoch` writes it back unchanged.
+
+    Every field must be in range: a day past the end of its month or year, hour
+    24, or second 60 outside a UTC leap second is rejected rather than rolled
+    over to another time. Years a few years past ERFA's last leap second are
+    accepted.
 
     Parameters
     ----------
@@ -93,29 +95,16 @@ def parse_epoch(text: str) -> Time:
 
 
 def preparse_epochs(texts: Sequence[str]) -> list[Time | None]:
-    """The common epochs of ``texts`` parsed together, None for the others.
+    """The common epochs of ``texts`` parsed together (UTC), None for the others.
 
-    Each Time is the one :func:`parse_epoch` returns for its text. None is
-    left where the text is invalid or unusual: not ASCII, a field out of
-    range, a leap second, a year before 1972, or a fraction rounded up to
-    the next second, where :func:`parse_epoch` reads it (and raises its
-    error).
+    Each Time is the one :func:`parse_epoch` returns for its text. None is left
+    where the text is invalid or unusual, for :func:`parse_epoch` to read it or
+    raise its error: not ASCII, a field out of range, a leap second, a year
+    before 1972, or a fraction rounded up to the next second.
 
-    The texts are parsed by format and number of fractional digits in one
+    The texts are parsed by format and number of fractional digits, in one
     astropy call each. Only texts whose fields are all in range go in, so
-    astropy's fast parser reads every one of them, as it reads a single
-    text; and each result is kept only if it passes :func:`parse_epoch`'s
-    check that the fields survive unchanged.
-
-    Parameters
-    ----------
-    texts
-        Epochs as written in a message.
-
-    Returns
-    -------
-    list[astropy.time.Time | None]
-        One entry per text: its time (UTC) if it is a common epoch, else None.
+    astropy's fast parser reads every one of them, as it reads a single text.
     """
     epochs: list[Time | None] = [None] * len(texts)
     groups: dict[tuple[str, int], list[tuple[int, re.Match[str], str]]] = {}
@@ -174,27 +163,14 @@ def format_epoch(epoch: Time) -> str:
 def utc_fields(
     epoch: Time, digits: int
 ) -> tuple[int, int, int, int, int, int, int] | None:
-    """The fields :func:`format_epoch` writes for an epoch, read without text.
+    """Year, month, day, hour, minute, second and fraction of an epoch in UTC, as
+    :func:`format_epoch` writes them with ``digits`` (0 to 9) fractional digits.
 
-    Year, month, day, hour, minute, second and fraction of a second (in
-    units of ``10**-digits`` s) of ``format_epoch(Time(epoch,
-    precision=digits))``, many times faster. None where that text is not
-    plain ``YYYY-MM-DDThh:mm:ss[.f]`` from ERFA alone: a year past 9999, an
-    epoch before 1972 (which :func:`format_epoch` refuses), a masked,
-    non-scalar or invalid epoch or one with another ``out_subfmt``. A leap
-    second is given as second 60.
-
-    Parameters
-    ----------
-    epoch
-        A scalar epoch.
-    digits
-        Number of fractional-second digits, 0 to 9.
-
-    Returns
-    -------
-    tuple[int, ...] or None
-        Year, month, day, hour, minute, second and fraction, or None.
+    The fraction is in units of ``10**-digits`` s, and a leap second is second
+    60. Reading the fields is many times faster than writing the text. None
+    where that text is not plain ``YYYY-MM-DDThh:mm:ss[.f]`` from ERFA alone: a
+    year past 9999, an epoch before 1972 (which :func:`format_epoch` refuses), a
+    masked, non-scalar or invalid epoch, or one with another ``out_subfmt``.
     """
     utc = epoch.utc
     if utc.masked or not utc.isscalar or utc.out_subfmt != "*" or _before_1972(utc):

@@ -32,6 +32,7 @@ from generated import (
     positive,
     report_files,
     report_parser,
+    summary_markers,
     table,
     write_or_check,
 )
@@ -275,8 +276,7 @@ MAIN: Final = Report(
     "Validation against NASA CARA",
     REPO / "docs/validation.md",
     README,
-    "<!-- validation-summary:start -->",
-    "<!-- validation-summary:end -->",
+    *summary_markers("validation"),
     NOT_COMPARED,
     _main_introduction,
 )
@@ -284,8 +284,7 @@ MONTE_CARLO: Final = Report(
     "Monte Carlo validation against NASA CARA",
     REPO / "docs/validation-monte-carlo.md",
     REPORTS,
-    "<!-- validation-monte-carlo-summary:start -->",
-    "<!-- validation-monte-carlo-summary:end -->",
+    *summary_markers("validation-monte-carlo"),
     NOT_COMPARED_MONTE_CARLO,
     _monte_carlo_introduction,
 )

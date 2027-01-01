@@ -1,20 +1,14 @@
 """CCSDS OMM NDM/XML reader and writer.
 
 An OMM in XML (CCSDS 502.0-B-3 section 8, NDM/XML 505.0) is an ``<omm>``
-element of a header and a body with one segment of ``metadata`` and ``data``
-(``meanElements``, ``tleParameters``, ...). Several OMMs come wrapped in an
-``<ndm>`` element, as CelesTrak's XML does. The reader takes either, with or
-without the ``ndm:`` namespace, in versions 2.0 and 3.0; the writer writes
-an ``<ndm>`` of version 3.0 OMMs, valid against the NDM/XML 4.0.0 schema.
+element. Several come wrapped in an ``<ndm>`` element, as CelesTrak's XML
+does. The reader takes either, with or without the ``ndm:`` namespace, in
+versions 2.0 and 3.0. The writer writes an ``<ndm>`` of version 3.0 OMMs,
+valid against the NDM/XML 4.0.0 schema.
 
-Only the SGP4 elements of :data:`keepout.omm.keywords.KEYWORDS` are kept; the
-reader reads every element of the segment wherever it is grouped and ignores
-the header, comments, ``GM``, spacecraft parameters, covariance and
-user-defined parameters, though a segment may not repeat a keyword and a
-``<USER_DEFINED>`` element must name its ``parameter`` (it is the keyword
-``USER_DEFINED_NAME``, as in KVN). ``EPHEMERIS_TYPE`` and
-``CLASSIFICATION_TYPE`` may be omitted (:data:`~keepout.omm.keywords.DEFAULTS`).
-DOCTYPE declarations are refused, which rules out entity-expansion attacks.
+What is kept is as for :mod:`keepout.omm.kvn`, wherever the segment groups
+it. A segment may not repeat a keyword, and a ``<USER_DEFINED>`` element must
+name its ``parameter``. DOCTYPE declarations are refused.
 """
 
 from __future__ import annotations
@@ -164,11 +158,6 @@ def dumps(
     creation_date
         ``CREATION_DATE`` of every message; the current time (whole seconds)
         if not given.
-
-    Returns
-    -------
-    str
-        The NDM/XML text.
 
     Raises
     ------

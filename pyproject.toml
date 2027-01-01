@@ -10,6 +10,8 @@ requires-python = ">=3.11"
 classifiers = [
     "Development Status :: 5 - Production/Stable",
     "Intended Audience :: Science/Research",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
@@ -155,12 +157,12 @@ pythonpath = ["tools"]
 # --disable-socket: no test reaches the network; conftest.py lets the
 # validation tests, which download their data, and the e2e tests, which
 # drive a browser, open sockets. The slow tests run in CI
-# (-m "not validation and not e2e"), not by default.
+# (-m "not validation and not e2e and not nightly"), not by default.
 addopts = [
     "-ra",
     "--strict-markers",
     "-m",
-    "not validation and not slow and not e2e",
+    "not validation and not slow and not e2e and not nightly",
     "--disable-socket",
     "--allow-unix-socket",
 ]
@@ -170,6 +172,7 @@ timeout = 300
 filterwarnings = ["error"]
 markers = [
     "slow: tests of tens of seconds (full burn grids, week-long integrations, the screening and synthetic operator reports on the committed GP data); CI runs them",
+    "nightly: tests of minutes whose numbers the nightly report checks compare too (the Iridium-Cosmos rank and burn grid); the nightly workflow runs them",
     "e2e: the Playwright scenario against a running docker compose up (--base-url); CI's e2e job runs it",
     "validation: slow checks against reference data (NASA CARA and ESA Kelvins data download on first run; the Space-Track answers check needs KEEPOUT_SPACETRACK_RAW)",
 ]
@@ -181,10 +184,11 @@ source = ["src/keepout", "tools"]
 branch = true
 
 [tool.coverage.report]
-# The dashboard is measured (AppTest runs it in-process) but left out of the
-# threshold, which is the core's; CI holds it to its own (85 %).
-omit = ["*/keepout/dashboard/*"]
-fail_under = 90
+# The threshold is the core's alone. The dashboard (AppTest runs it
+# in-process) and the tools are measured too, but held to floors of their own
+# in CI: in one figure, either could hide a fall of the core's.
+omit = ["*/keepout/dashboard/*", "tools/*"]
+fail_under = 98
 exclude_also = ["assert_never\\("]
 show_missing = true
 
@@ -274,25 +278,28 @@ include_external_packages = true
 [[tool.importlinter.contracts]]
 name = "Layers: data sources and formats above the geometry they build"
 type = "layers"
+# Every module of the package is in a layer: a new one without a place fails.
+containers = ["keepout"]
+exhaustive = true
 layers = [
-    "keepout.cli | keepout.dashboard",
-    "keepout.store",
-    "keepout.validation | keepout.settings | keepout.figures",
-    "keepout.maneuver",
-    "keepout.sources | keepout.synthetic",
-    "keepout.events",
-    "keepout.risk | keepout.screening",
-    "keepout.pc | keepout.cdm | keepout.propagation",
-    "keepout.omm | keepout.conjunction",
-    "keepout.ccsds | keepout.encounter",
-    "keepout.objects | keepout.equinoctial",
-    "keepout.covariance | keepout.orbits",
-    "keepout.frames",
-    "keepout.state",
-    "keepout._workers",
-    "keepout._linalg | keepout._json",
-    "keepout._types | keepout._validation | keepout._methods | keepout._defaults | keepout._text | keepout._environment | keepout.errors",
-    "keepout.units | keepout._typing",
+    "cli | dashboard",
+    "store",
+    "validation | settings | figures",
+    "maneuver",
+    "sources | synthetic",
+    "events",
+    "risk | screening",
+    "pc | cdm | propagation",
+    "omm | conjunction",
+    "ccsds | encounter",
+    "objects | equinoctial",
+    "covariance | orbits",
+    "frames",
+    "state",
+    "_workers",
+    "_linalg | _json",
+    "_types | _validation | _methods | _defaults | _text | _environment | errors",
+    "units | _typing | _pickling | _distribution",
 ]
 
 [[tool.importlinter.contracts]]

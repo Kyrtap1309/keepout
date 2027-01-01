@@ -68,27 +68,16 @@ def parse_record(
 ) -> Omm:
     """The elements of one object from its keyword values (message text).
 
-    Keywords other than those of :data:`~keepout.omm.keywords.KEYWORDS` and
+    Each value is its text, surrounding blanks ignored, or a
+    :class:`~keepout.ccsds.message.Located` with its unit and place. Keywords
+    other than those of :data:`~keepout.omm.keywords.KEYWORDS` and
     :data:`~keepout.omm.keywords.FIXED_METADATA` are ignored.
 
-    Parameters
-    ----------
-    values
-        Value of each keyword: its text, or a
-        :class:`~keepout.ccsds.message.Located` with its unit and place.
-        Surrounding blanks are ignored.
-    record
-        Position of the object in its file, for error messages.
-    line
-        Line of the object in its file, for error messages about a value
-        without a line of its own.
-    path
-        Element path of the object, likewise.
-    epoch
-        The ``EPOCH`` value, if the caller has parsed its text already (with
-        :func:`~keepout.ccsds.epochs.preparse_epochs`, as
-        :func:`~keepout.ccsds.epochs.parse_epoch` parses it); used when
-        the value has no unit.
+    ``record``, ``line`` and ``path`` are the object's place in its file, for
+    errors about a value without a place of its own. ``epoch`` is the ``EPOCH``
+    value if the caller has parsed its text already (with
+    :func:`~keepout.ccsds.epochs.preparse_epochs`); it is used when the value
+    has no unit.
 
     Raises
     ------
@@ -171,11 +160,8 @@ class CcsdsValue(NamedTuple):
 
 
 def ccsds_values(omm: Omm) -> list[CcsdsValue]:
-    """Each value of an OMM, in CCSDS order.
-
-    The metadata (the fixed metadata after ``OBJECT_ID``), then the mean
-    elements and the TLE parameters, in the order of the OMM schema.
-    """
+    """Each value of an OMM, in the order of the OMM schema: the metadata (the
+    fixed metadata after ``OBJECT_ID``), the mean elements, the TLE parameters."""
     texts = omm.keyword_texts()
     values: list[CcsdsValue] = []
     for keyword, spec in KEYWORDS.items():

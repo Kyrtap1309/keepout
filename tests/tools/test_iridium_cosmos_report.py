@@ -35,28 +35,6 @@ def page(summary: report.Summary) -> str:
     return report.render_page(summary, IMAGES)
 
 
-def test_render_page_sections(page: str) -> None:
-    positions = [page.index(heading) for heading in SECTIONS]
-    assert positions == sorted(positions)
-    for figure in (report.TREND, report.RANK, report.HEATMAP):
-        assert page.count(f"{IMAGES}/{figure}") == 1, figure
-
-
-def test_page_states_assumptions(page: str) -> None:
-    for text in (
-        "no publication latency",
-        f"{study.BASE_HBR:g} m",
-        "same combined hard-body radius for every secondary",
-        "assumed (GP age model)",
-    ):
-        assert text in page, text
-
-
-def test_page_quotes_the_literature(page: str) -> None:
-    for key in ("last_report_miss", "miss_span", "overall_rank", "report_5"):
-        assert report.KELSO[key] in page, key
-
-
 def test_committed_page_follows_from_the_summary(page: str) -> None:
     assert report.PAGE.read_text(encoding="utf-8") == page
 

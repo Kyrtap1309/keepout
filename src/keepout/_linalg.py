@@ -35,28 +35,13 @@ _SMALLEST_NORMAL: Final = float(np.finfo(np.float64).tiny)
 
 
 def take(record: _Record, index: Any) -> _Record:  # noqa: ANN401 (any NumPy index)
-    """The rows ``index`` of every array of ``record``, as the same named tuple.
-
-    Parameters
-    ----------
-    record
-        A named tuple of arrays indexed alike, e.g. one row per time.
-    index
-        Any NumPy index of their first axis: an int, a slice, integer or
-        boolean arrays.
-    """
+    """The rows ``index`` (any NumPy index of their first axis) of every array of
+    ``record``, as the same named tuple."""
     return type(record)(*(array[index] for array in record))
 
 
 def as_vector(value: npt.ArrayLike, name: str) -> FloatArray:
     """A read-only, finite float64 copy of a 3-vector.
-
-    Parameters
-    ----------
-    value
-        Anything NumPy can turn into a shape ``(3,)`` array.
-    name
-        Name used in error messages.
 
     Raises
     ------
@@ -134,17 +119,10 @@ def sigma_axes(covariance: FloatArray, sigmas: float = 1.0) -> FloatArray:
 def from_eigen(values: FloatArray, vectors: FloatArray) -> FloatArray:
     """``V diag(values) V^T`` of symmetric matrices, batched over leading axes.
 
-    Applies a function to a symmetric matrix through its eigen-decomposition:
-    pass ``f(eigenvalues)`` with the eigenvectors (columns), as
-    :func:`numpy.linalg.eigh` returns them, to get ``f(M)`` (e.g. ``1 /
-    values`` for the inverse, ``sqrt`` for the symmetric square root).
-
-    Parameters
-    ----------
-    values
-        Mapped eigenvalues, shape ``(..., n)``.
-    vectors
-        Unit eigenvectors as columns, shape ``(..., n, n)``.
+    Pass ``f(eigenvalues)``, shape ``(..., n)``, with the unit eigenvectors as
+    columns, shape ``(..., n, n)``, as :func:`numpy.linalg.eigh` returns them, to
+    get ``f(M)``: ``1 / values`` for the inverse, ``sqrt`` for the symmetric
+    square root.
     """
     result: FloatArray = (vectors * values[..., None, :]) @ np.swapaxes(vectors, -1, -2)
     return result
@@ -162,21 +140,12 @@ def correlation_parts(matrix: FloatArray) -> tuple[FloatArray, FloatArray, Float
 
 
 def to_correlation(matrix: FloatArray) -> tuple[FloatArray, FloatArray]:
-    """A square matrix ``C`` scaled to correlation units ``D^-1 C D^-1``.
+    """The deviations of a square matrix ``C`` (the diagonal of ``D``) and the
+    matrix in correlation units, ``D^-1 C D^-1``.
 
     ``D = diag(sqrt|C[i, i]|)``, with 1 where a variance is negligible (see
     :data:`NEGLIGIBLE_VARIANCE`), so that row and column are left as they are
     instead of being divided by a vanishing deviation.
-
-    Parameters
-    ----------
-    matrix
-        A square matrix, e.g. a 6x6 covariance [m, m/s].
-
-    Returns
-    -------
-    tuple
-        The deviations (diagonal of ``D``) and the scaled matrix.
     """
     deviations, _, scaled = correlation_parts(matrix)
     return deviations, scaled

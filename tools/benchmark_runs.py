@@ -17,9 +17,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, Generic, Literal, TypeVar
 
+from generated import positive
+
 from keepout._workers import ONE_THREAD
 
 if TYPE_CHECKING:
+    import argparse
     from collections.abc import Callable, Iterable, Sequence
 
 __all__ = [
@@ -27,6 +30,7 @@ __all__ = [
     "Comparison",
     "Side",
     "TimingFailed",
+    "add_compare_options",
     "alternate",
     "cpu_cells",
     "cpu_change",
@@ -43,6 +47,26 @@ Side = Literal["head", "base"]
 
 SIDES: Final[tuple[Side, Side]] = ("head", "base")
 """Both trees, this one first."""
+
+
+COMPARE_REPEAT: Final = 5
+"""Runs per tree of a ``compare`` unless told otherwise (median)."""
+
+THRESHOLD: Final = 0.2
+"""``compare`` fails when this tree's median CPU time exceeds the base's by
+more than this fraction, unless told otherwise."""
+
+
+def add_compare_options(parser: argparse.ArgumentParser) -> None:
+    """``--base-python``, ``--repeat`` and ``--threshold``, added to a
+    ``compare`` command."""
+    parser.add_argument(
+        "--base-python",
+        required=True,
+        help="Python of the base tree's environment (with its keepout)",
+    )
+    parser.add_argument("--repeat", type=positive, default=COMPARE_REPEAT)
+    parser.add_argument("--threshold", type=float, default=THRESHOLD)
 
 
 class TimingFailed(Exception):

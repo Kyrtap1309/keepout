@@ -1,14 +1,10 @@
 """A CDM built from a conjunction: the message keepout itself issues.
 
-:func:`make_cdm` writes a :class:`~keepout.Conjunction` and what a CDM says
-about each object (:class:`ObjectMetadata`: name, designators, type,
-manoeuvrability, covariance method, comments) as a
-:class:`~keepout.cdm.model.Cdm`: header, relative metadata with the miss
-vector and relative velocity in the primary's RTN frame, and one section
-per object with its GCRF state at TCA and its covariance in its own RTN
-frame. The message reads back to the same conjunction:
-``make_cdm(conjunction, ...).conjunction()`` gives the input's objects,
-states, covariances and hard-body radius, also after a KVN or XML
+:func:`make_cdm` writes a :class:`~keepout.Conjunction`, and what a CDM says
+about each object (:class:`ObjectMetadata`), as a
+:class:`~keepout.cdm.model.Cdm`. The message reads back to the same
+conjunction: ``make_cdm(conjunction, ...).conjunction()`` gives the input's
+objects, states, covariances and hard-body radius, also after a KVN or XML
 round-trip.
 
 The builder knows nothing of where the covariances come from; a synthetic
@@ -209,11 +205,9 @@ def make_message_id(
 
     Both identifiers, the TCA and the creation time, each time in UTC to
     the millisecond, e.g.
-    ``25544_49863_20261008T123456.789Z_20261006T000000.000Z``. The same
-    message built again gets the same id, and the messages about one
-    approach issued at different times (successive CDMs of one event)
-    get different ids. The id is also a portable file name for
-    identifiers of letters, digits, ``-`` and ``.``.
+    ``25544_49863_20261008T123456.789Z_20261006T000000.000Z``. Successive CDMs
+    of one event therefore get different ids. The id is also a portable file
+    name for identifiers of letters, digits, ``-`` and ``.``.
 
     Parameters
     ----------
@@ -363,14 +357,14 @@ def make_cdm(
     """The CDM of a conjunction (``OBJECT1`` is the primary).
 
     Each object's ``OBJECT_DESIGNATOR`` is its ``object_id``; its state is
-    written in GCRF (``REF_FRAME = GCRF``) and its covariance in its own
-    RTN frame, all zeros if unknown. ``MISS_DISTANCE`` is the range at TCA,
+    written in GCRF (``REF_FRAME = GCRF``) and its covariance in its own RTN
+    frame, all zeros if unknown. ``MISS_DISTANCE`` is the range at TCA.
     ``RELATIVE_POSITION_*`` and ``RELATIVE_VELOCITY_*`` are the secondary's
-    position and velocity relative to the primary projected on the
-    primary's RTN axes. The message is CCSDS 508.0-B-1 (version 1.0) unless
-    both objects have a hard-body radius: ``HBR`` is a CDM 2.0 keyword, so
-    the message is then version 2.0. The result is deterministic: the same
-    inputs give the same message.
+    position and velocity relative to the primary on the primary's RTN axes.
+
+    The message is CCSDS 508.0-B-1 (version 1.0) unless both objects have a
+    hard-body radius: ``HBR`` is a CDM 2.0 keyword, so the message is then
+    version 2.0. The same inputs give the same message.
 
     Parameters
     ----------

@@ -93,28 +93,15 @@ def burn_effects(
 ) -> BurnEffects:
     """The change of a state at TCA caused by each burn of a grid.
 
-    The state goes back to the earliest burn, then forward to TCA in one
-    batch, one leg per burn time, each adding that burn time's cells. An
-    impulse adds ``delta_v`` along the velocity of the orbit without a burn.
-    Each change is a cell minus that orbit, carried in the same batch, and a
-    cell starts from it, rather than from the state on the way back: the two
-    differ by the integration error, cm to dm, which would then be left in
-    the difference. A Δv of 0 is not integrated, as equal states do not stay
-    bit for bit equal in a batch, and gives exactly 0.
+    An impulse adds ``delta_v`` along the velocity of the orbit without a burn.
+    Each change is the orbit with the burn minus that orbit, both integrated in
+    one batch from the earliest burn to TCA, so that most of the integration
+    error cancels. A Δv of 0 gives exactly 0. A burn that fails is NaN, and the
+    others are integrated again without it.
 
-    Where the batch fails, it is split in two halves of its Δv, each
-    integrated again from the earliest burn, until a Δv that fails is alone.
-    The other Δv are then integrated again in one batch, and so usually come
-    out as ``burn_effects`` gives them without the failing ones; should that
-    batch fail too, they keep the values of the halves they passed in, whose
-    steps depended on those smaller batches. Each burn of a failing Δv is
-    integrated alone, as for a grid of that one cell, and is NaN only if it
-    fails then. Nothing more is integrated when no burn fails.
-
-    The orbit without a burn thus ends cm to dm from ``state``, which the
-    changes do not include. With drag the grid's steps cannot cancel all the
-    error of an orbit crossing a band of the density table, and the steps
-    depend on the rest of the batch (see :func:`~keepout.propagation.cowell.integrate`).
+    With drag the grid's steps cannot cancel all the error of an orbit crossing
+    a band of the density table, and the steps depend on the rest of the batch
+    (see :func:`~keepout.propagation.cowell.integrate`).
 
     Parameters
     ----------
@@ -168,29 +155,14 @@ def _integrate_burns(
     leads: FloatArray,
     burns: FloatArray,
 ) -> FloatArray:
-    """The changes at TCA of the burns, NaN for each burn that fails.
+    """The changes of position and velocity at TCA of the burns, shape
+    ``(B, D, 6)``, NaN for each burn that fails.
 
-    One batch of all of ``burns``; where it fails, the failing Δv found by
-    :func:`_halve`, the others in one batch again, and each burn of a failing
-    Δv alone.
-
-    Parameters
-    ----------
-    force
-        The forces on the object.
-    at_tca
-        The state at TCA, shape ``(1, 6)``.
-    start
-        The state without a burn at the earliest burn, shape ``(6,)``.
-    leads
-        Times of the burns before TCA [s], shape ``(B,)``, descending.
-    burns
-        Signed Δv along the velocity [m/s], shape ``(D,)``, without 0.
-
-    Returns
-    -------
-    FloatArray
-        The changes of position and velocity at TCA, shape ``(B, D, 6)``.
+    ``at_tca`` is the state at TCA, shape ``(1, 6)``, and ``start`` the state
+    without a burn at the earliest burn, shape ``(6,)``. ``leads`` are the
+    times of the burns before TCA [s], shape ``(B,)``, descending, and
+    ``burns`` the signed Δv along the velocity [m/s], shape ``(D,)``. A Δv of 0
+    is not among them: equal states do not stay bit for bit equal in a batch.
 
     Raises
     ------
@@ -228,15 +200,11 @@ def _halve(
     force: ForceModel, start: FloatArray, leads: FloatArray, burns: FloatArray
 ) -> tuple[FloatArray, BoolArray]:
     """The changes at TCA of burns that fail in one batch, from each half of
-    them in turn, and the Δv that fail alone.
+    them in turn, NaN for a Δv that fails alone; and whether each Δv does,
+    shape ``(D,)``.
 
-    Parameters are those of :func:`_integrate_burns`; ``burns`` is not empty.
-
-    Returns
-    -------
-    tuple[FloatArray, BoolArray]
-        The changes of position and velocity at TCA, shape ``(B, D, 6)``,
-        NaN for a failing Δv; and whether each Δv fails, shape ``(D,)``.
+    Parameters and changes are those of :func:`_integrate_burns`; ``burns`` is
+    not empty.
     """
     if len(burns) == 1:
         return np.full((len(leads), 1, 6), np.nan), np.ones(1, dtype=np.bool_)
@@ -261,12 +229,10 @@ def _burns_at_tca(
     """The changes at TCA of the burns, in one batch with the orbit without a
     burn: one leg per burn time, each adding that burn time's cells.
 
-    Parameters are those of :func:`_integrate_burns`.
-
-    Returns
-    -------
-    FloatArray
-        The changes of position and velocity at TCA, shape ``(B, D, 6)``.
+    A cell starts from the orbit without a burn in the batch, rather than from
+    the state on the way back from TCA. The two differ by the integration
+    error, cm to dm, which would then be left in the difference. Parameters and
+    changes are those of :func:`_integrate_burns`.
 
     Raises
     ------
@@ -289,12 +255,12 @@ def closest_approach_shift(
 ) -> FloatArray:
     """Time of the nearest minimum of the range along a parabola, if any.
 
-    Newton from time 0 on half the slope of the squared range, ``p · dp/dt``
-    of ``p = r + v t + a t²/2``, until it converges, for at most 8 iterations.
-    In a slow, nearly co-orbital encounter the curvature ``|dp/dt|² + p · a``
-    is near 0 or negative, Newton jumps far along a parabola that no longer
-    holds, or to a maximum: such a cell gets NaN, never a time that is not a
-    minimum. A finite result is a minimum of the expansion within ``limit``.
+    Newton from time 0 on half the slope of the squared range, ``p · dp/dt`` of
+    ``p = r + v t + a t²/2``. In a slow, nearly co-orbital encounter the
+    curvature ``|dp/dt|² + p · a`` is near 0 or negative: Newton jumps far
+    along a parabola that no longer holds, or to a maximum. Such a cell gets
+    NaN, never a time that is not a minimum. A finite result is a minimum of
+    the expansion within ``limit``.
 
     Parameters
     ----------

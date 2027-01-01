@@ -1,17 +1,10 @@
 """What screening finds: close approaches, and the objects it did not screen.
 
-A :class:`CloseApproach` is one local minimum of the distance between a
-primary and a catalog object inside the primary's screening volume: both
-objects' GCRF states at the time of closest approach (TCA), from which the
-range at TCA, the miss vector in the primary's RTN frame and the relative
-velocity follow. Screening on GP data finds geometry, not risk: GP element
-sets have no covariance, so :meth:`CloseApproach.to_conjunction` takes the
-covariances from elsewhere to build a :class:`~keepout.Conjunction` for a
-probability of collision.
-
-A :class:`ScreeningResult` holds the approaches of a screening, in
-chronological order, and every element set it did not screen
-(:class:`SkippedObject`), each with its :class:`SkipReason`.
+A :class:`ScreeningResult` holds the approaches of a screening
+(:class:`CloseApproach`) and every element set it did not screen
+(:class:`SkippedObject`), each with its :class:`SkipReason`. Screening on GP
+data finds geometry, not risk: GP element sets have no covariance, so
+:meth:`CloseApproach.to_conjunction` takes the covariances from elsewhere.
 """
 
 from __future__ import annotations
@@ -66,10 +59,11 @@ _ROLE_RANK: Final = {role: rank for rank, role in enumerate(ScreeningRole)}
 
 @dataclass(frozen=True, eq=False)
 class CloseApproach:
-    """A local minimum of the range of a primary and a secondary.
+    """A local minimum of the range of a primary and a secondary, inside the
+    primary's screening volume.
 
-    The two states are at the time of closest approach, in GCRF; everything
-    else is derived from them.
+    The two states are at the time of closest approach (TCA), in GCRF;
+    everything else is derived from them.
 
     Parameters
     ----------

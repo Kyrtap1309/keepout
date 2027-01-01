@@ -1,19 +1,17 @@
-"""Downloads kept for reuse: a copy with its metadata, and the policy of
-when to download again.
+"""Downloads kept for reuse: a copy with its metadata, and the policy of when
+to download again.
 
-A download kept for reuse (CelesTrak, Space-Track) has a ``.meta.json``
-file next to it recording its URL, digest and times (:class:`CopyMeta`).
+A download kept for reuse (CelesTrak, Space-Track) has a ``.meta.json`` file
+next to it recording its URL, digest and times (:class:`CopyMeta`).
 :func:`read_copy` gives the copy only if both files are intact.
-:func:`cached_fetch` holds the policy around it. It uses a fresh copy that
-can be read; otherwise it downloads, reads and saves a new one (gzipped if
-asked). Both files are written atomically under keepout's cache directory.
+:func:`cached_fetch` holds the policy around it. Both files are written
+atomically under keepout's cache directory.
 """
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
-import enum
-import functools
 import gzip
 import json
 import math
@@ -90,11 +88,6 @@ def meta_path(target: Path) -> Path:
     ----------
     target
         The cached download's file.
-
-    Returns
-    -------
-    pathlib.Path
-        The path of the metadata file.
     """
     return target.with_name(f"{target.name}.meta.json")
 
@@ -132,7 +125,6 @@ def read_copy(target: Path, url: str) -> CachedCopy | None:
         or not _is_time(checked)
     ):
         return None
-    # A copy this process has checked is not hashed again (has_digest).
     try:
         if not has_digest(target, digest):
             return None
@@ -194,9 +186,8 @@ class Unchanged(SourceUnavailable):
     403 for unchanged data); raised by the ``download`` of
     :func:`cached_fetch`.
 
-    :func:`cached_fetch` then uses the cached copy, however old, and records
-    the check; it raises this error itself only if there is no readable copy,
-    so the message says what the answer means without one.
+    :func:`cached_fetch` raises it itself only if there is no readable copy, so
+    the message says what the answer means without one.
     """
 
 
@@ -223,16 +214,6 @@ def require_max_age(max_age: float, interval: float, reason: str) -> None:
         raise ValueError(
             f"max_age must be at least {interval:g} s ({reason}), got {max_age}"
         )
-
-
-class _Unreadable(enum.Enum):
-    """The marker of a cached copy that does not decompress, or that ``read``
-    refused (see :func:`cached_fetch`)."""
-
-    UNREADABLE = enum.auto()
-
-
-_UNREADABLE: Final = _Unreadable.UNREADABLE
 
 
 def cached_fetch(
@@ -304,34 +285,24 @@ def cached_fetch(
     cached = read_copy(target, url)
     if cached is None:
         return _read_and_save(target, url, read, download(), now, compressed=compressed)
-    # The cached copy is read at most once: gunzip and parse can take seconds.
-    read_cached = functools.cache(
-        functools.partial(_read_cached, read, cached, compressed=compressed)
-    )
+
+    def read_cached() -> _T:
+        return read(gunzip(cached.data) if compressed else cached.data)
+
     if 0.0 <= start - cached.meta.checked < max_age:
-        value = read_cached()
-        if value is not _UNREADABLE:
-            return value, cached.meta
+        with contextlib.suppress(GzipError, SourceFormatError):
+            return read_cached(), cached.meta
     try:
         data = download()
-    except Unchanged:
-        value = read_cached()
-        if value is _UNREADABLE:
-            raise
+    except Unchanged as unchanged:
+        try:
+            value = read_cached()
+        except (GzipError, SourceFormatError):
+            raise unchanged from None
         meta = dataclasses.replace(cached.meta, checked=start)
         write_meta(target, meta)
         return value, meta
     return _read_and_save(target, url, read, data, now, compressed=compressed)
-
-
-def _read_cached(
-    read: Callable[[bytes], _T], cached: CachedCopy, *, compressed: bool
-) -> _T | _Unreadable:
-    """``read(body)`` of a cached copy; :data:`_UNREADABLE` if it cannot."""
-    try:
-        return read(gunzip(cached.data) if compressed else cached.data)
-    except (GzipError, SourceFormatError):
-        return _UNREADABLE
 
 
 def _read_and_save(

@@ -1,21 +1,20 @@
 """Propagation of many objects at once.
 
-:class:`Propagator` is the interface screening relies on: the states of N
-objects at T times, with an error code for each, as an :class:`Ephemeris`,
-and bounds on each object's distance from the Earth's centre over a time
-span (:class:`RadiusBounds`). :class:`Sgp4Propagator` implements it with
-SGP4 for OMM element sets (TEME output); :func:`satrec_of` gives one element
-set's SGP4 record and :func:`sgp4_shape` its orbit's size as SGP4 sees it.
-:class:`CowellPropagator` implements it with numerical integration under a
-:class:`ForceModel` (zonal gravity to J6 about :func:`earth_pole`, drag if
-given; no third bodies or solar radiation pressure) in GCRF, on
-:func:`integrate`, which carries many states through one integration and is
-what :mod:`keepout.maneuver` uses for a whole grid of burns.
-:class:`ManeuveredPropagator` adds the effect of a burn on one object, as a
-Cowell difference, to any propagator: the re-screen of a planned burn.
-:func:`propagate_in_chunks` walks a long time grid in chunks of bounded
-memory, and :func:`pair_states` gives the states of single pairs (SGP4's
-fast path when it can).
+:class:`Propagator` is the interface screening relies on: states of N
+objects at T times as an :class:`Ephemeris`, and bounds on each object's
+distance from the Earth's centre (:class:`RadiusBounds`). Three classes
+implement it:
+
+- :class:`Sgp4Propagator`: SGP4 for OMM element sets, in TEME;
+- :class:`CowellPropagator`: numerical integration under a
+  :class:`ForceModel` in GCRF;
+- :class:`ManeuveredPropagator`: any propagator of one object plus the
+  effect of a burn, for the re-screen of a planned burn.
+
+:func:`integrate` carries many states through one integration;
+:mod:`keepout.maneuver` uses it for a whole grid of burns.
+:func:`propagate_in_chunks` walks a long time grid in bounded memory, and
+:func:`pair_states` gives the states of single pairs.
 """
 
 from keepout.propagation.base import (

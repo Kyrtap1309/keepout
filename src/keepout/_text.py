@@ -14,6 +14,7 @@ if TYPE_CHECKING:
 
 __all__ = [
     "ASSUMED_COVARIANCES",
+    "DIAGNOSTIC",
     "PC_FAILED",
     "before_tca",
     "days_text",
@@ -31,6 +32,9 @@ ASSUMED_COVARIANCES: Final = (
     "not orbit determination."
 )
 """The line under a Pc on the synthetic covariance model."""
+
+DIAGNOSTIC: Final = "diagnostic: "
+"""How a reason of a decision that is a diagnostic of its Pc starts."""
 
 
 def before_tca(seconds: float) -> str:
