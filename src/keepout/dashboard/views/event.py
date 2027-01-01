@@ -255,10 +255,9 @@ def _encounter(conjunction: Conjunction, *, max_pc: bool) -> None:
     ]
     if not max_pc:
         axes = sigma_axes(symmetric_part(plane.covariance))  # the minor first
-        sigmas = np.linalg.norm(axes, axis=1)
         rows += [
-            ("1 sigma, major axis [m]", sigmas.item(1)),
-            ("1 sigma, minor axis [m]", sigmas.item(0)),
+            ("1 sigma, major axis [m]", float(np.linalg.norm(axes[1, :]))),
+            ("1 sigma, minor axis [m]", float(np.linalg.norm(axes[0, :]))),
         ]
     st.dataframe(
         {

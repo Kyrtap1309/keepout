@@ -297,12 +297,13 @@ def _scene(fig: GeometryFigure, points: list[FloatArray]) -> dict[str, object]:
     """The 3-D axes around ``points``, to scale, and the view of them:
     Plotly's own ``data`` aspect draws a long thin ellipsoid longer than
     the camera sees."""
-    spans: FloatArray = np.ptp(np.concatenate(points), axis=0)
-    longest = float(np.max(spans))
+    drawn = np.concatenate(points)
+    # By column: with axis=, older NumPy types give an Any.
+    spans = [float(np.ptp(drawn[:, i])) for i in range(3)]
     scene: dict[str, object] = {"aspectmode": "manual", "camera": {"eye": _EYE}}
     ratio: dict[str, float] = {}
-    for i, (axis, label) in enumerate(zip("xyz", fig.axes, strict=True)):
-        share = spans.item(i) / longest
+    for axis, label, span in zip("xyz", fig.axes, spans, strict=True):
+        share = span / max(spans)
         ratio[axis] = _LONGEST * share
         # A short axis has room for a few ticks only.
         ticks = max(2, round(_TICKS * share))
