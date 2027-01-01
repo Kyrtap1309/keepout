@@ -74,11 +74,6 @@ class Credentials:
         environ
             The environment; :data:`os.environ` if ``None``.
 
-        Returns
-        -------
-        Credentials
-            The identity and password.
-
         Raises
         ------
         AuthError
@@ -106,11 +101,6 @@ class Credentials:
         ----------
         text
             Any text, e.g. an error message or a response body.
-
-        Returns
-        -------
-        str
-            The text with the credentials hidden.
         """
         # Longest first, so a secret inside another is not left half-shown.
         forms = sorted(_secret_forms(self), key=len, reverse=True)

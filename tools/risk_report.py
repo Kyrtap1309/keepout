@@ -31,30 +31,25 @@ from typing import (
 from generated import (
     REPO,
     REPORTS,
+    ThresholdSettings,
     generated_notice,
     relative,
     report_files,
     report_parser,
+    summary_markers,
     table,
     threshold_settings,
     threshold_text,
     write_or_check,
     write_or_check_figures,
 )
-from matplotlib.figure import Figure
+from trend_chart import trend_chart
 
 from keepout._text import plural
-from keepout.figures import (
-    DECISION_POINT_COLOUR,
-    FIT_COLOUR,
-    RISK_COLOURS,
-    THRESHOLD_LABELS,
-    trend_figure,
-)
+from keepout.figures import RISK_COLOURS, trend_figure
 from keepout.risk import (
     Action,
     Assessment,
-    Basis,
     DecisionConfig,
     Direction,
     PcObservation,
@@ -64,18 +59,21 @@ from keepout.risk import (
     assess,
 )
 from keepout.sources import kelvins
-from keepout.units import DAY, HOUR
+from keepout.units import DAY
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence
 
+    from matplotlib.axes import Axes
+    from matplotlib.figure import Figure
+
+    from keepout._types import FloatArray
     from keepout.figures import TrendFigure
     from keepout.sources.kelvins import KelvinsEvent
 
 PAGE: Final = REPO / "docs/risk-kelvins.md"
 IMAGES: Final = REPO / "docs/img/risk-kelvins"
-START: Final = "<!-- risk-kelvins-summary:start -->"
-END: Final = "<!-- risk-kelvins-summary:end -->"
+START, END = summary_markers("risk-kelvins")
 TOOL: Final = "tools/risk_report.py"
 
 THRESHOLDS: Final = Thresholds()
@@ -117,12 +115,9 @@ def level_label(level: RiskLevel | None) -> str:
     return NO_LEVEL if level is None else level.key
 
 
-class Settings(TypedDict):
+class Settings(ThresholdSettings):
     """The report's settings, as written to the JSON file."""
 
-    green_below: float
-    red_from: float
-    basis: Basis
     trend_window: int
     steady_within: float
     decision_point_days: float
@@ -484,46 +479,27 @@ def plot_title(event: KelvinsEvent, assessment: Assessment) -> str:
 def trend_plot(figure: TrendFigure, title: str) -> Figure:
     """An event's Pc against the time to TCA; a point below the source's
     floor is drawn hollow."""
-    days = figure.hours_to_tca * HOUR / DAY
-    drawing = Figure(figsize=(8.5, 3.6))
-    axes = drawing.subplots()
-    if len(figure.pc) >= 2:
-        axes.plot(days, figure.pc, color=FIT_COLOUR, linewidth=1.0, zorder=1)
-    for day, value, level, floored in zip(
-        days, figure.pc, figure.levels, figure.below_floor, strict=True
-    ):
-        colour = RISK_COLOURS[level]
-        axes.scatter(
-            [day],
-            [value],
-            s=36,
-            zorder=2,
-            facecolors="none" if floored else colour,
-            edgecolors=colour,
-        )
-    for value, level in reversed(figure.thresholds):
-        axes.axhline(
-            value,
-            color=RISK_COLOURS[level],
-            linestyle="--",
-            label=f"{THRESHOLD_LABELS[level]} {value:.0e}",
-        )
-    axes.axvline(
-        DECISION.decision_point / DAY,
-        color=DECISION_POINT_COLOUR,
-        linestyle=":",
-        label="decision point",
-    )
-    axes.set_yscale("log")
-    axes.set_ylim(min([LOWEST_AXIS, *figure.pc]) / 10, 1.0)
-    axes.legend(loc="upper left", bbox_to_anchor=(1.01, 1.0), fontsize="small")
-    axes.set_xlim(PLOT_DAYS, 0.0)
-    axes.set_xlabel("days to TCA")
-    axes.set_ylabel("Pc (ESA)")
-    axes.set_title(title)
-    axes.grid(visible=True, which="major", alpha=0.3)
-    drawing.tight_layout()
-    return drawing
+
+    def draw(axes: Axes, days: FloatArray) -> None:
+        for day, value, level, floored in zip(
+            days, figure.pc, figure.levels, figure.below_floor, strict=True
+        ):
+            colour = RISK_COLOURS[level]
+            axes.scatter(
+                [day],
+                [value],
+                s=36,
+                zorder=2,
+                facecolors="none" if floored else colour,
+                edgecolors=colour,
+            )
+        axes.set_ylim(min([LOWEST_AXIS, *figure.pc]) / 10, 1.0)
+        axes.set_xlim(PLOT_DAYS, 0.0)
+        axes.set_xlabel("days to TCA")
+        axes.set_ylabel("Pc (ESA)")
+        axes.set_title(title)
+
+    return trend_chart(figure, draw, decision_point=DECISION.decision_point, height=3.6)
 
 
 def _event_plot(event: KelvinsEvent) -> Figure:

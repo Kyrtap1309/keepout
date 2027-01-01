@@ -102,11 +102,6 @@ def retrograde_factor(r: npt.ArrayLike, v: npt.ArrayLike) -> RetrogradeFactor:
         Position [m], shape ``(3,)``; a complex-step perturbation is ignored.
     v
         Velocity [m/s], shape ``(3,)``; likewise.
-
-    Returns
-    -------
-    RetrogradeFactor
-        ``+1`` or ``-1``.
     """
     h = np.cross(np.real(np.asarray(r)), np.real(np.asarray(v)))
     return 1 if h[2] >= 0.0 else -1
@@ -248,11 +243,6 @@ def semi_major_axis(n: _Number, mu: float = EARTH_MU) -> _Number:
         Mean motion [rad/s], a number or an array.
     mu
         Gravitational parameter [m^3/s^2]; the Earth's by default.
-
-    Returns
-    -------
-    float or numpy.ndarray
-        The semi-major axis [m].
     """
     return cast("_Number", _semi_major_axis(n, mu))
 
@@ -361,9 +351,12 @@ def _state(
     rate = n * a * a / radius
     big_xd = rate * (shape.cross * cos_f - shape.c_ag * sin_f)
     big_yd = rate * (shape.c_af * cos_f - shape.cross * sin_f)
-    position = big_x[..., None] * f + big_y[..., None] * g
-    velocity = big_xd[..., None] * f + big_yd[..., None] * g
-    state: InexactArray = np.concatenate([position, velocity], -1)
+    # Filled by column: a Monte Carlo batch spends most of its time here.
+    shape_ = np.broadcast_shapes(big_x.shape, f.shape[:-1])
+    state: InexactArray = np.empty((*shape_, 6), np.result_type(big_x, big_xd, f, g))
+    for i in range(3):
+        state[..., i] = big_x * f[..., i] + big_y * g[..., i]
+        state[..., 3 + i] = big_xd * f[..., i] + big_yd * g[..., i]
     return state
 
 
@@ -447,11 +440,6 @@ class Orbits:
         ----------
         rows
             The orbits kept: a slice or an array of indices.
-
-        Returns
-        -------
-        Orbits
-            The orbits of ``rows``.
         """
         return Orbits(
             self.elements[rows],

@@ -63,7 +63,7 @@ sigma_T: the satellite's and the object's along-track sigmas at TCA. Pc: keepout
 
 Notes of the Pc computation:
 
-- **44476 - 55841** (2026-10-08 12:03:02.772): 2-D Pc assumptions questionable: the encounter lasts about 2.51e+03 s, 2.9% of the primary's orbital period (limit 1%); a 3-D Pc may differ.
+- **44476 - 55841** (2026-10-08 12:03:02.772): 2-D Pc assumptions questionable: the encounter lasts about 2515 s, 2.9% of the primary's orbital period (limit 1%); a 3-D Pc may differ.
 - **44476 - 55841** (2026-10-08 12:03:02.772): the covariances of primary (44476) and secondary (55841) are known only in position (zero velocity block): the 3-D methods need the velocity uncertainty, so the 2-D Pc is used.
 
 ## Example CDM

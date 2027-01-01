@@ -152,7 +152,7 @@ def ranked(excerpt: tuple[Omm, ...]) -> study.Ranked:
     return study.rank(excerpt)
 
 
-@pytest.mark.slow
+@pytest.mark.nightly
 def test_rank_finds_collision(ranked: study.Ranked) -> None:
     assert ranked.collision.approach.secondary_number == study.COSMOS_2251
     assert 1 <= ranked.by_pc <= ranked.approaches
@@ -161,13 +161,13 @@ def test_rank_finds_collision(ranked: study.Ranked) -> None:
     assert ranked.result.created == study.IRIDIUM_AS_OF
 
 
-@pytest.mark.slow
+@pytest.mark.nightly
 def test_rank_same_hbr_for_all(ranked: study.Ranked) -> None:
     for event in ranked.result.events:
         assert combined_hbr(event.cdm) == pytest.approx(study.BASE_HBR)
 
 
-@pytest.mark.slow
+@pytest.mark.nightly
 def test_rank_orders_events_by_pc(ranked: study.Ranked) -> None:
     pcs = [event.observation.pc for event in ranked.events_by_pc]
     known = [pc for pc in pcs if pc is not None]
@@ -175,18 +175,12 @@ def test_rank_orders_events_by_pc(ranked: study.Ranked) -> None:
     assert pcs[: len(known)] == known
 
 
-@pytest.mark.slow
-# About 70 s alone on 3.11 with coverage, but past the default 300 s now and
-# then in CI, where it shares 4 CPUs with the rest of the suite under xdist.
-@pytest.mark.timeout(900)
+@pytest.mark.nightly
 def test_maneuver_plans_within_the_grid_and_the_excerpt(
     event: ConjunctionEvent,
     excerpt: tuple[Omm, ...],
     selection: iridium_cosmos_data.Selection,
 ) -> None:
-    # One test, not one per property: a module fixture is computed again on
-    # each xdist worker, and two copies of this one at once outran the
-    # timeout on CI's 4 CPUs.
     maneuver = study.maneuver(event, excerpt, selection)
     leads = maneuver.plan.burn_leads
     assert leads.max() <= 2 * DAY

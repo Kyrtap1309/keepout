@@ -1,7 +1,7 @@
 import dataclasses
 import math
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
 
 import numpy as np
 import pytest
@@ -10,6 +10,7 @@ from builders import (
     DIAGONAL_COVARIANCE,
     LEO_R,
     LEO_V,
+    TYPICAL_HEAD_ON,
     case_with_reference,
     known,
     object_state,
@@ -20,6 +21,8 @@ from keepout.objects import ObjectState
 from keepout.sources import cara
 from keepout.validation import cases as cases_module
 from keepout.validation.cara_inputs import (
+    AlfanoInput,
+    PcMethodInput,
     alfano_objects,
     load_alfano_inputs,
     load_alfano_windows,
@@ -159,13 +162,15 @@ def test_alfano_cases_are_built_from_the_results_table(
     assert (cases[0].reference, cases[0].paper) == (1e-4, 2e-4)
 
 
-def test_alfano_case_without_a_cara_value_is_skipped(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    results = [alfano_result(n) for n in range(1, 12)] + [alfano_result(12, math.nan)]
-    offline_alfano(monkeypatch, results)
-    cases = alfano_cases(load_alfano_inputs())
-    assert [c.case_id for c in cases] == [str(n) for n in range(1, 12)]
+def alfano_input(row: dict[str, Any]) -> AlfanoInput:
+    """An Alfano case of any conjunction, with ``row`` of CARA's results."""
+    return AlfanoInput(row["Case"], TYPICAL_HEAD_ON, row)
+
+
+def test_alfano_case_without_a_cara_value_is_skipped() -> None:
+    rows = alfano_result(11), alfano_result(12, math.nan)
+    cases = alfano_cases([alfano_input(row) for row in rows])
+    assert [c.case_id for c in cases] == ["11"]
 
 
 @pytest.mark.parametrize(
@@ -184,28 +189,20 @@ def test_malformed_alfano_results_are_a_format_error(
 
 
 @pytest.mark.parametrize(
-    ("results", "message"),
+    ("row", "message"),
     [
         (
-            [alfano_result(n, "n/a") for n in range(1, 13)],
+            alfano_result(1, "n/a"),
             "column 'CARA_Pc2D': expected a number, got 'n/a'",
         ),
-        (
-            [
-                {k: v for k, v in alfano_result(n).items() if k != "CARA_Pc2D"}
-                for n in range(1, 13)
-            ],
-            "no column 'CARA_Pc2D'",
-        ),
+        ({"Case": 1, "HBR": 10.0}, "no column 'CARA_Pc2D'"),
     ],
 )
 def test_malformed_alfano_reference_is_a_format_error(
-    monkeypatch: pytest.MonkeyPatch, results: list[dict[str, Any]], message: str
+    row: dict[str, Any], message: str
 ) -> None:
-    offline_alfano(monkeypatch, results)
-    alfano = load_alfano_inputs()
     with pytest.raises(CaraFormatError, match=message):
-        alfano_cases(alfano)
+        alfano_cases([alfano_input(row)])
 
 
 @pytest.mark.usefixtures("offline_b1")
@@ -215,49 +212,39 @@ def test_non_pd_case_uses_cara_reference_and_tolerance() -> None:
     assert (case.reference, case.criterion) == (0.0, BoundCriterion(absolute=1e-10))
 
 
-def offline_alfano_3d(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Serve 12 Alfano cases with 3-D and Monte Carlo references and windows."""
-    results = [
-        {
-            "Case": n,
-            "HBR": 10.0,
-            "CARA_Pc3D": 1e-3 * n,
-            "CARA_PcMC": 2e-3 * n,
-            "CARA_PcMCLo95": 1e-3 * n,
-            "CARA_PcMCHi95": 3e-3 * n,
-        }
-        for n in range(1, 13)
-    ]
-    windows = [{"CaseNumber": n, "A09_FinalTime_s": 100.0 * n} for n in range(1, 13)]
-    monkeypatch.setattr(cara, "fetch", lambda file, cache=None: Path(file.path))
-    monkeypatch.setattr(cara, "load_csv", lambda path: results)
-    monkeypatch.setattr(cara, "load_xlsx", lambda path: windows)
-    monkeypatch.setattr(cara, "load_xls_rows", case_sheet)
+NINTH: Final = alfano_input(
+    {
+        "Case": 9,
+        "CARA_Pc3D": 9e-3,
+        "CARA_PcMC": 2e-3,
+        "CARA_PcMCLo95": 1e-3,
+        "CARA_PcMCHi95": 3e-3,
+    }
+)
+"""An Alfano case with 3-D and Monte Carlo references."""
 
 
 def test_alfano_3d_cases_use_the_supplementary_windows(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    offline_alfano_3d(monkeypatch)
-    cases = alfano_3d_cases(load_alfano_inputs(), load_alfano_windows())
-    assert [c.case_id for c in cases] == [str(n) for n in range(1, 13)]
-    ninth = cases[8]
-    assert ninth.methods == ("hall3d",)
-    assert ninth.criterion is HALL
-    assert ninth.reference == pytest.approx(9e-3)
-    assert ninth.options.get("window") == (-900.0, 900.0)
+    windows = [{"CaseNumber": n, "A09_FinalTime_s": 100.0 * n} for n in range(1, 13)]
+    monkeypatch.setattr(cara, "fetch", lambda file, cache=None: Path(file.path))
+    monkeypatch.setattr(cara, "load_xlsx", lambda path: windows)
+    (case,) = alfano_3d_cases([NINTH], load_alfano_windows())
+    assert case.case_id == "9"
+    assert case.methods == ("hall3d",)
+    assert case.criterion is HALL
+    assert case.reference == 9e-3
+    assert case.options.get("window") == (-900.0, 900.0)
 
 
-def test_alfano_monte_carlo_cases_carry_the_cara_interval(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    offline_alfano_3d(monkeypatch)
-    first = alfano_monte_carlo_cases(load_alfano_inputs(), load_alfano_windows())[0]
-    assert first.methods == ("montecarlo",)
-    assert first.criterion is MONTE_CARLO
-    assert first.reference_interval == (1e-3, 3e-3)
-    assert first.options.get("window") == (-100.0, 100.0)
-    assert first.options.get("samples") == 200_000  # 400 / 2e-3
+def test_alfano_monte_carlo_cases_carry_the_cara_interval() -> None:
+    (case,) = alfano_monte_carlo_cases([NINTH], {9: 900.0})
+    assert case.methods == ("montecarlo",)
+    assert case.criterion is MONTE_CARLO
+    assert case.reference_interval == (1e-3, 3e-3)
+    assert case.options.get("window") == (-900.0, 900.0)
+    assert case.options.get("samples") == 200_000  # 400 / 2e-3
 
 
 def test_monte_carlo_options_are_bounded_and_reproducible() -> None:
@@ -293,30 +280,24 @@ def test_a_case_refuses_options_its_methods_do_not_take() -> None:
     assert both.options == {"window": (-1.0, 1.0)}
 
 
-def test_alfano_tables_must_cover_every_case(monkeypatch: pytest.MonkeyPatch) -> None:
-    offline_alfano_3d(monkeypatch)
-    monkeypatch.setattr(cara, "load_xlsx", lambda path: [])
-    alfano = load_alfano_inputs()
-    with pytest.raises(CaraFormatError, match="supplement has no row for case 1"):
-        alfano_3d_cases(alfano, load_alfano_windows())
+def test_alfano_tables_must_cover_every_case() -> None:
+    with pytest.raises(CaraFormatError, match="supplement has no row for case 9"):
+        alfano_3d_cases([NINTH], {1: 100.0})
 
 
-def test_pc_method_3d_and_monte_carlo_cases(
-    monkeypatch: pytest.MonkeyPatch, offline_b1: None
-) -> None:
-    row = {
-        "Conjunction_ID": "A",
-        "HBR_m": 20.0,
+def test_pc_method_3d_and_monte_carlo_cases() -> None:
+    row: dict[str, Any] = {
         "Nc3D": 2e-4,
         "Pc3DCoppola": 1e-20,
         "PcSDMC": 3e-4,
         "PcSDMCLo": 2e-4,
         "PcSDMCHi": 4e-4,
     }
-    rare = {**row, "Conjunction_ID": "B", "PcSDMC": 0.5 * MC_MIN_PC}
-    monkeypatch.setattr(cara, "PC_METHOD_CDMS", {"A": B1_KVN, "B": B1_KVN})
-    monkeypatch.setattr(cara, "load_xlsx", lambda path: [row, rare])
-    pc_method = load_pc_method_inputs()
+    rare = {**row, "PcSDMC": 0.5 * MC_MIN_PC}
+    pc_method = [
+        PcMethodInput("A", TYPICAL_HEAD_ON, row),
+        PcMethodInput("B", TYPICAL_HEAD_ON, rare),
+    ]
     three_d = pc_method_3d_cases(pc_method)
     assert [c.case_id for c in three_d] == ["A", "B"]
     assert three_d[0].criterion is HALL_PC_SET

@@ -1,10 +1,9 @@
 """CCSDS OMM Keyword = Value Notation (KVN) reader and writer.
 
-An OMM in KVN (CCSDS 502.0-B-3, section 4 and 7) is a header that starts
-with ``CCSDS_OMM_VERS``, metadata and data, one ``KEYWORD = value [unit]`` per
-line. A file may hold several OMMs one after the other, as CelesTrak's KVN
-does: each ``CCSDS_OMM_VERS`` line starts the next. Versions 2.0 (CCSDS
-502.0-B-2) and 3.0 (502.0-B-3) are read; version 3.0 is written.
+A file may hold several OMMs (CCSDS 502.0-B-3, sections 4 and 7) one after
+the other, as CelesTrak's KVN does: each ``CCSDS_OMM_VERS`` line starts the
+next. Versions 2.0 (CCSDS 502.0-B-2) and 3.0 (502.0-B-3) are read; version
+3.0 is written.
 
 Only the SGP4 elements of :data:`keepout.omm.keywords.KEYWORDS` are kept. The
 header, comments, ``GM``, spacecraft parameters, covariance and user-defined
@@ -127,11 +126,6 @@ def dumps(
     creation_date
         ``CREATION_DATE`` of every message; the current time (whole seconds)
         if not given.
-
-    Returns
-    -------
-    str
-        The KVN text of every message.
 
     Raises
     ------

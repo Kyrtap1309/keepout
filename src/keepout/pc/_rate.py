@@ -1,10 +1,9 @@
-"""Hall's 3D-Nc collision rate.
+"""Hall's 3D-Nc collision rate ``Ncdot(t)`` [1/s], defined in
+:mod:`keepout.pc.hall3d`.
 
-The rate ``Ncdot(t)`` [1/s] is defined in :mod:`keepout.pc.hall3d`; it is
-shared by :func:`~keepout.pc.hall3d.hall3d`, which integrates it, and
-:func:`~keepout.pc.montecarlo.montecarlo`, which samples only where
-it is not negligible (:mod:`keepout.pc._encounters` locates them). ``R`` is
-the combined hard-body radius.
+:func:`~keepout.pc.hall3d.hall3d` integrates it, and
+:func:`~keepout.pc.montecarlo.montecarlo` samples only where it is not
+negligible.
 """
 
 from __future__ import annotations

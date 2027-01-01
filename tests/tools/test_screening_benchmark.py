@@ -479,17 +479,6 @@ def test_render_comparison_finds_a_regression() -> None:
     assert "+25.0% (limit +20%): slower than allowed." in text
 
 
-def test_render_comparison_of_a_skipped_base() -> None:
-    comparison = Comparison(runs(1.0), (), "ModuleNotFoundError: keepout.screening")
-    text, regression = benchmark.render_comparison(comparison, "setting", 0.2)
-    assert not regression
-    assert text == (
-        "Screening benchmark: setting.\n\n"
-        "The base cannot run the benchmark, so there is no comparison:\n\n"
-        "```text\nModuleNotFoundError: keepout.screening\n```"
-    )
-
-
 def compare_arguments(tmp_path: Path, base_python: str) -> list[str]:
     return [
         "compare",

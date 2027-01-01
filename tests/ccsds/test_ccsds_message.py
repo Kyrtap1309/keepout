@@ -134,8 +134,8 @@ def test_decode_file_caps_gzip_data_once_decompressed(family: Family) -> None:
     ("data", "match"),
     [
         (b"\x1f\x8bnot gzip", "invalid gzip data"),
-        (gzip.compress(b"A = 1\n")[:-4], "invalid gzip data: truncated"),
-        (gzip.compress(b"A = 1\n") + b"junk", "invalid gzip data: trailing bytes"),
+        (gzip.compress(b"A = 1\n")[:-4], "invalid gzip data: .*end-of-stream"),
+        (gzip.compress(b"A = 1\n") + b"junk", "invalid gzip data: Not a gzipped file"),
     ],
     # gzip writes the time into its header: ids from the bytes would differ
     # between xdist workers.

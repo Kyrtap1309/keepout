@@ -1,6 +1,10 @@
 """The speed and chord sieves of :class:`~keepout.screening.tca.ApproachSearch`:
-which grid intervals of a pair may hold a point inside the volume (see
-:mod:`keepout.screening.tca` for the bounds)."""
+which grid intervals of a pair may hold a point inside the volume.
+
+Their bounds are derived in "The search and its guarantee" in
+``docs/screening.md``; ``f`` is ``rho . drho/dt``, with ``rho`` the relative
+position.
+"""
 
 from __future__ import annotations
 
@@ -37,10 +41,12 @@ GRAVITY_MARGIN: Final = 1.05
 
 PERTURBATION: Final = 1.0
 """Bound on each object's acceleration beyond the point mass and J2 [m/s^2].
+
 On the public catalog SGP4 stays below 0.032 m/s^2 over the week after its
 download and 0.2 m/s^2 up to 30 days after (drag of objects with a large or
-negative B*); it exceeds 1 m/s^2 only long before an element set's epoch or
-just before SGP4 fails."""
+negative B*). An object re-entering the atmosphere exceeds the bound; see
+"Element age" in ``docs/screening.md``.
+"""
 
 MIN_RADIUS: Final = 6_356_752.0
 """Lowest distance from the Earth's centre assumed for a state without an
@@ -106,29 +112,15 @@ def _acceleration_and_range_bounds(
     lowest_radius: FloatArray,
     interval: FloatArray,
 ) -> tuple[FloatArray, FloatArray]:
-    """Bounds on the relative acceleration and the range over intervals.
+    """Bounds on the relative acceleration ``A`` [m/s^2] and the range [m] over
+    intervals of length ``interval`` (``h``) [s].
 
     The range stays within ``A h^2 / 8`` of the chord, so it is at most
-    ``end_range + A h^2 / 8``, with ``A`` itself growing with the range: the
-    bound on the range solves that inequality, capped by the speed sieve's.
-
-    Parameters
-    ----------
-    end_range
-        The larger range at the two ends of each interval [m].
-    speed_range_bound
-        The speed sieve's bound on the range over each interval
-        (``rho_up``) [m].
-    lowest_radius
-        The lowest distance of either object from the Earth's centre [m].
-    interval
-        The length of each interval (``h``) [s].
-
-    Returns
-    -------
-    tuple[FloatArray, FloatArray]
-        The bound ``A`` on the relative acceleration [m/s^2] and the bound
-        on the range over each interval [m].
+    ``end_range + A h^2 / 8``, with ``end_range`` the larger range at the two
+    ends and ``A`` itself growing with the range. The bound on the range solves
+    that inequality, capped by the speed sieve's, ``speed_range_bound``.
+    ``lowest_radius`` is the lowest distance of either object from the Earth's
+    centre [m].
     """
     mu = EARTH_MU * GRAVITY_MARGIN
     # Both objects' gravity added: a bound whatever their separation [m/s^2].
@@ -167,16 +159,14 @@ def chord_sieve(
     bounding_radius: float,
     passed: tuple[IndexArray, IndexArray],
 ) -> tuple[BoolArray, BoolArray]:
-    """Which of the intervals that passed the speed sieve pass the chord
-    sieve, and whether ``f`` is monotone over each.
+    """Which of the intervals that passed the speed sieve pass the chord sieve,
+    and whether ``f`` is monotone over each.
 
-    ``rho`` and ``distance`` are the relative positions and ranges of the
-    pairs (rows) on the grid, as :func:`speed_sieve` takes them, ``length``
-    the intervals' lengths, ``speed`` each pair's relative speed bound,
-    ``lowest`` the lowest radius of either object of each pair and
-    ``bounding_radius`` the volume's; ``passed`` is what
-    :func:`speed_sieve` returned. A pair at exactly the same position at
-    both ends of an interval is taken as one object and fails.
+    ``rho`` and ``distance`` are the relative positions and ranges of the pairs
+    (rows) on the grid, ``lowest`` the lowest radius of either object of each
+    pair, and ``passed`` what :func:`speed_sieve` returned; the rest is as
+    :func:`speed_sieve` takes it. A pair at exactly the same position at both
+    ends of an interval is taken as one object and fails.
     """
     pair_rows, interval_indices = passed
     rho_start = rho[pair_rows, interval_indices]

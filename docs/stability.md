@@ -23,10 +23,12 @@ The [changelog](changelog.md) lists every change by version.
   migration was added ([Upgrading](store.md#upgrading)). The schema changes
   only through such migrations.
 
-Not covered: numerical results to the last digit (a fix to a method may
-change a Pc in its later digits, and the changelog says so), the wording of
-messages and of the dashboard's pages, the layout of generated reports, the
-`tools/` scripts, and the test suite.
+Not covered:
+
+- numerical results to the last digit: a fix to a method may change a Pc in
+  its later digits, and the changelog says so;
+- the wording of messages and of the dashboard's pages;
+- the layout of generated reports, the `tools/` scripts and the test suite.
 
 ## Deprecation
 
@@ -41,10 +43,17 @@ is to go:
 3. It is removed in the next major release (2.0.0), listed under
    **Removed**.
 
+## Supported systems
+
+keepout is tested in CI on Linux. It is written for Linux and macOS, and
+uses nothing that macOS lacks, but no test runs there. Windows is not
+supported: the worker and the Space-Track client need POSIX process groups
+and file locks. Use WSL there.
+
 ## Supported Python versions
 
-keepout 1.x is tested in CI on the Python versions its classifiers list
-(3.11, 3.12 and 3.13 at 1.0.0). Its `requires-python` (3.11 and later)
-lets it install on newer ones too, untested. Dropping a Python version that
-has reached its end of life is not a breaking change; it is done in a minor
-release and listed in the changelog.
+keepout is tested in CI on the Python versions its PyPI classifiers list.
+Its `requires-python` (3.11 and later) lets it install on newer ones too,
+untested. Dropping a Python version that has reached its end of life is not
+a breaking change. It is done in a minor release and listed in the
+changelog.

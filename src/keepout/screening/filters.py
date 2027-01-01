@@ -1,36 +1,32 @@
-"""Filters that rule out pairs before anything is propagated.
+"""The filter that rules out pairs before anything is propagated.
 
-Screening compares every primary with every object of a catalog over a
-window of days. Most pairs can never come close: their orbits are at
-different altitudes. The apogee/perigee filter (Hoots, Crawford and
-Roehrich 1984) finds them from bounds on each object's distance from the
-Earth's centre over the window, which the propagator gives without
-propagating (:meth:`keepout.propagation.Propagator.radius_bounds`): two
-objects whose radii stay in ``[lo1, hi1]`` and ``[lo2, hi2]`` are always at
-least ``max(lo2 - hi1, lo1 - hi2)`` apart, because ``|r2 - r1| >= | |r2| -
-|r1| |``. A pair whose gap exceeds the bounding radius of the primary's
-volume (:attr:`~keepout.screening.volume.ScreeningVolume.bounding_radius`)
-cannot come inside it, whatever the volume's orientation. The filter is
-conservative as far as the radius bounds are: it never drops a pair that
-comes inside the volume.
+Most pairs of a primary and a catalog object can never come close: their
+orbits are at different altitudes. The apogee/perigee filter (Hoots,
+Crawford and Roehrich 1984) finds them from bounds on each object's distance
+from the Earth's centre over the window
+(:meth:`keepout.propagation.Propagator.radius_bounds`). Two objects whose
+radii stay in ``[lo1, hi1]`` and ``[lo2, hi2]`` are always at least
+``max(lo2 - hi1, lo1 - hi2)`` apart, because
+``|r2 - r1| >= | |r2| - |r1| |``. A pair whose gap exceeds the bounding
+radius of the primary's volume cannot come inside it, whatever the volume's
+orientation. So the filter never drops a pair that comes inside the volume,
+as far as the radius bounds hold.
 
 There is no orbit-path (geometric) filter. Hoots' second filter compares
-the two orbits as curves in space (their closest distance, near the line of
-nodes), which holds only while the orbits keep their orientation. Over a
-window of days they turn: in LEO the J2 nodal regression of two orbits
-differs by several degrees a day, and their perigees rotate as fast.
-Without a pad for that motion the filter drops real approaches: in the
-public catalog of October 2026, for 186 of the 267 fast (1 km/s or more)
-approaches closer than 5 km that SOCRATES reported for the following 7 days
-(of those keepout can compare), the two orbits at the start of the window
-are more than 5 km apart, up to 75 km. A pad covering the motion (the
-radius at the line of nodes changes by up to about ``2 a (e1 + e2)`` as the
-perigees turn, plus SGP4's periodic terms) leaves the filter little to add,
-because two near-circular orbits (92 % of the near-Earth catalog has e <
-0.01) come about as close as their altitudes, which the apogee/perigee
-filter already tests. Pairs that pass the apogee/perigee filter go straight
-to :class:`~keepout.screening.tca.ApproachSearch` (its speed and chord
-sieves).
+the two orbits as curves in space, which holds only while the orbits keep
+their orientation. Over a window of days they turn: in LEO the J2 nodal
+regression of two orbits differs by several degrees a day, and their
+perigees rotate as fast. Without a pad for that motion the filter drops real
+approaches. In October 2026 SOCRATES reported, for the following 7 days, 267
+fast approaches (1 km/s or more) closer than 5 km that keepout can compare
+on the public catalog. For 186 of them the two orbits at the start of the
+window are more than 5 km apart, up to 75 km.
+
+A pad covering the motion leaves the filter little to add. The radius at the
+line of nodes changes by up to about ``2 a (e1 + e2)`` as the perigees turn,
+plus SGP4's periodic terms. Two near-circular orbits (92 % of the near-Earth
+catalog has e < 0.01) come about as close as their altitudes, which the
+apogee/perigee filter already tests.
 
 References
 ----------

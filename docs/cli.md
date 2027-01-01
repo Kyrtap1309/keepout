@@ -66,7 +66,7 @@ d604685adedc  2026-10-10 14:08  25544 / 49773      2751     1  1.09e-18  green  
 b815c689dc80  2026-10-12 11:28  38771 / 35196       212     1  4.86e-06  yellow  monitor
 28 element sets left out (28 stale; --json lists them).
 3befe6f1305d: monitor (latest Pc 7.38e-06 is yellow, 2.50 d before TCA; trend undetermined)
-  diagnostic: 2-D Pc assumptions questionable: the encounter lasts about 2.51e+03 s, 2.9% of the primary's orbital period (limit 1%); a 3-D Pc may differ
+  diagnostic: 2-D Pc assumptions questionable: the encounter lasts about 2515 s, 2.9% of the primary's orbital period (limit 1%); a 3-D Pc may differ
   diagnostic: the covariances of primary (44476) and secondary (55841) are known only in position (zero velocity block): the 3-D methods need the velocity uncertainty, so the 2-D Pc is used
 b815c689dc80: monitor (latest Pc 4.86e-06 is yellow, 6.48 d before TCA; trend undetermined)
 Covariances are assumed (keepout's model of GP element set errors), not orbit determination.
@@ -250,14 +250,14 @@ Option      Before TCA (h)  Δv (m/s)        Pc  Range (m)  Method  Target
 no burn                  -         -  7.38e-06       3647  foster  missed
 prograde              12.1   +0.0794  6.54e-08       7771  foster  met
 retrograde            12.1   -0.0398  4.64e-08       9157  foster  met
-Note: 2-D Pc assumptions questionable: the encounter lasts about 2.51e+03 s, 2.9% of the primary's orbital period (limit 1%); a 3-D Pc may differ
+Note: 2-D Pc assumptions questionable: the encounter lasts about 2515 s, 2.9% of the primary's orbital period (limit 1%); a 3-D Pc may differ
 Note: the covariances of primary (44476) and secondary (55841) are known only in position (zero velocity block): the 3-D methods need the velocity uncertainty, so the 2-D Pc is used
 Note: every Pc rests on an assumed covariance (COVARIANCE_METHOD = DEFAULT)
 Note: drag is off: the CDM gives the primary no positive CD_AREA_OVER_MASS
 Note: slow encounter (1.99 m/s, below 100 m/s). The planner looks for the new TCA only within 1/20 of an orbit of TCA. After a burn the pair can meet again hours away, at a Pc no cell shows: only a re-screen shows it
 Note: 240 of 930 cells have no Pc and are never options: 240 without a closest approach to trust, 0 where Foster's Pc failed
-Note: prograde: 2-D Pc assumptions questionable: the encounter lasts about 8.4e+03 s, 9.7% of the primary's orbital period (limit 1%); a 3-D Pc may differ
-Note: retrograde: 2-D Pc assumptions questionable: the encounter lasts about 7.17e+03 s, 8.3% of the primary's orbital period (limit 1%); a 3-D Pc may differ
+Note: prograde: 2-D Pc assumptions questionable: the encounter lasts about 8402 s, 9.7% of the primary's orbital period (limit 1%); a 3-D Pc may differ
+Note: retrograde: 2-D Pc assumptions questionable: the encounter lasts about 7168 s, 8.3% of the primary's orbital period (limit 1%); a 3-D Pc may differ
 prograde re-screened against 19879 objects (tests/screening/data/celestrak-public.csv.gz) from 2026-10-07T23:57:11 to 2026-10-14T23:57:11 UTC; 35 catalog objects left out (not checked).
   Event secondary 55841 on the element sets (SGP4, not the CDM's orbit): no approach within 10 min of the CDM's TCA after the burn.
   No new or closer approach at red among the objects screened.
@@ -408,7 +408,7 @@ b815c689dc80  2026-10-12 11:28  38771 / 35196       212     1  4.86e-06  yellow 
 12 of 12 events rest on assumed covariances (COVARIANCE_METHOD = DEFAULT), not orbit determination.
 12 CDMs added to keepout.db (0 already stored), 12 new events.
 3befe6f1305d: monitor (latest Pc 7.38e-06 is yellow, 2.50 d before TCA; trend undetermined)
-  diagnostic: 2-D Pc assumptions questionable: the encounter lasts about 2.51e+03 s, 2.9% of the primary's orbital period (limit 1%); a 3-D Pc may differ
+  diagnostic: 2-D Pc assumptions questionable: the encounter lasts about 2515 s, 2.9% of the primary's orbital period (limit 1%); a 3-D Pc may differ
   diagnostic: the covariances of primary (44476) and secondary (55841) are known only in position (zero velocity block): the 3-D methods need the velocity uncertainty, so the 2-D Pc is used
 b815c689dc80: monitor (latest Pc 4.86e-06 is yellow, 6.48 d before TCA; trend undetermined)
 ```
@@ -455,10 +455,9 @@ explains what it keeps, and how to back it up.
 
 ## `jobs`
 
-A manoeuvre plan takes tens of seconds, or minutes on a slow Pc method.
-`maneuver --event ID --queue` leaves it to a
-[background job](store.md#background-jobs) in the store instead of
-computing it in the command. A [worker](#worker) then computes it. For
+`maneuver --event ID --queue` leaves a plan to a
+[background job](store.md#background-jobs) in the store instead of computing
+it in the command. A [worker](#worker) then computes it. For
 instance, this queues the plan of the Intelsat 39 event, in the store
 that [`store add`](#store) made above:
 
@@ -484,26 +483,26 @@ Job 1 queued for event 3befe6f1305d.
 Two commands look after the queue. Both take the store as `--store FILE`
 or `$KEEPOUT_STORE`:
 
-- **`jobs list`** lists the jobs, the newest first, with their kind
-  (`maneuver`, or `refresh` for the Pc the [dashboard](dashboard.md#jobs)
-  queues), their status and the error of a failed one.
-- **`jobs cancel ID`** cancels a queued or running job. A running job's
-  worker stops computing it when it next checks in.
+- **`jobs list`** lists the jobs, the newest first, with their kind, their
+  status and the error of a failed one.
+- **`jobs cancel ID`** cancels a queued or running job.
 
-[Background jobs](store.md#background-jobs) explains the statuses,
-the time limit and what happens to the job of a worker that dies.
+[Background jobs](store.md#background-jobs) explains the kinds, the statuses
+and the time limit.
 
 ## `worker`
 
 `keepout worker --store FILE` computes the jobs queued, one at a time, and
-caches each result in the store: a manoeuvre plan, or the Pc of a refresh
-job the [dashboard](dashboard.md#jobs) queued. It runs until stopped
-(SIGTERM or Ctrl+C): its job then goes back to the queue. With `--until-idle` it stops once the
-queue is empty, and says how many jobs it ran. `--heartbeat-file FILE` (or
-`$KEEPOUT_HEARTBEAT_FILE`) has it touch FILE each time it looks at the queue
-or renews its job's lease, for a healthcheck
-([Deployment](deployment.md#what-runs)). Its log goes to standard
-error:
+caches each result in the store. It runs until stopped with Ctrl+C or
+SIGTERM:
+
+- `--until-idle` stops it once the queue is empty. It then says how many
+  jobs it ran.
+- `--workers N` gives each re-screen N processes (default: one per CPU, at
+  most 4).
+- `--heartbeat-file FILE` (or `$KEEPOUT_HEARTBEAT_FILE`) is for a
+  healthcheck: the worker touches FILE while it is alive
+  ([Deployment](deployment.md#what-runs)).
 
 ```bash
 keepout worker --store keepout.db --until-idle
@@ -517,8 +516,7 @@ The same command as above without `--queue` then shows the plan from the
 store, not re-screened, since `store add` stored no catalog:
 `keepout maneuver --event 3befe6f1305d --store keepout.db --target-pc 1e-7`.
 
-`--workers N` gives each re-screen N processes (default: one per CPU, at
-most 4). `keepout worker` has no `--json`. [Running a
+`keepout worker` has no `--json`. [Running a
 worker](store.md#running-a-worker) covers several workers on one store and
 running one in a container.
 
@@ -540,8 +538,7 @@ scoped IPv6 address (`fe80::1%eth0`) is a usage error: give it without the
 zone. `--as-of` is also read from `$KEEPOUT_AS_OF`; a bad value is a usage
 error naming the variable or the option, whichever gave it. Ctrl+C or
 SIGTERM stops Streamlit too, killing it if it has not stopped within
-10 s or on a second Ctrl+C. It computes no Pc or plan itself but queues
-them for a [worker](#worker). [The dashboard](dashboard.md) describes its
+10 s or on a second Ctrl+C. [The dashboard](dashboard.md) describes its
 options, pages and demo.
 
 ## `validate`

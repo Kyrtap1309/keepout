@@ -2,7 +2,7 @@
 
 import astropy.units as u
 import pytest
-from builders import cached_pc, counting_parses
+from builders import cached_pc, counting_parses, known
 from store_builders import (
     FOSTER,
     TCA,
@@ -10,6 +10,7 @@ from store_builders import (
     drop_result,
     message,
     missing_pc,
+    submit_refresh,
 )
 
 import keepout.cdm
@@ -49,8 +50,7 @@ def test_summaries_page_and_order(store: Store) -> None:
     assert (item.object1, item.object2) == ("12345", "40001")
     assert (item.tca - (TCA + 3600.0 * u.s)).to_value(u.s) == pytest.approx(0.0)
     assert item.cdm_count == 1
-    assert item.latest is not None
-    assert item.latest.message_id == "M01"
+    assert known(item.latest).message_id == "M01"
     assert item.assessment is not None
     assert item.provenance is Provenance.CDM_COVARIANCE
     assert item.active_job is None
@@ -90,9 +90,9 @@ def test_summary_risk_equals_assess(store: Store) -> None:
     assert len(page.items) == 2
     for item in page.items:
         (assessed,) = store.assess([item.event_id], FOSTER)
-        assert item.assessment is not None
-        assert item.assessment.decision.action == assessed.assessment.decision.action
-        assert item.assessment.level == assessed.assessment.level
+        listed = known(item.assessment)
+        assert listed.decision.action == assessed.assessment.decision.action
+        assert listed.level == assessed.assessment.level
         assert item.cdm_count == 2
 
 
@@ -105,8 +105,7 @@ def test_summary_with_missing_pc(store: Store) -> None:
     drop_result(store, "A", FOSTER)
     (item,) = store.summaries(FOSTER, as_of=BEFORE).items
     assert item.assessment is None
-    assert item.latest is not None
-    assert item.latest.message_id == "B"
+    assert known(item.latest).message_id == "B"
     assert item.provenance is Provenance.CDM_COVARIANCE
     assert item.cdm_count == 2
     assert missing_pc(store, event_id, FOSTER) == ("A",)
@@ -121,8 +120,7 @@ def test_summary_without_the_latest_pc(store: Store) -> None:
 
 def test_summary_shows_the_active_job(store: Store) -> None:
     (event_id,) = store.ingest([message("A")]).events
-    submitted = JobQueue(store).submit_refresh(event_id, FOSTER).job
-    assert submitted is not None
+    submitted = submit_refresh(JobQueue(store), event_id)
     (item,) = store.summaries(FOSTER, as_of=BEFORE).items
     assert item.active_job is JobKind.REFRESH
     JobQueue(store).cancel(submitted.id)
@@ -142,14 +140,11 @@ def test_the_detail_pairs_each_cdm_with_its_cached_pc(store: Store) -> None:
     store.refresh(FOSTER)
     complete = cached_pc(store, event_id, FOSTER)
     drop_result(store, "A", FOSTER)
-    detail = store.detail(event_id, FOSTER)
-    assert detail is not None
+    detail = known(store.detail(event_id, FOSTER))
     pairs = detail.observations
     assert [message_id for message_id, _ in pairs] == ["A", "B"]
     assert pairs[0][1] is None
-    latest = pairs[1][1]
-    assert latest is not None
-    assert latest.pc == complete[1].pc
+    assert known(pairs[1][1]).pc == complete[1].pc
     assert detail.complete is None
 
 
@@ -162,33 +157,27 @@ def test_detail_reads_event_pc_and_refresh_jobs(store: Store) -> None:
         [message("A"), message("B", tca=1.0, created=-60.0)]
     ).events
     store.refresh(FOSTER)
-    detail = store.detail(event_id, FOSTER)
-    assert detail is not None
+    detail = known(store.detail(event_id, FOSTER))
     assert [cdm.message_id for cdm in detail.event.cdms] == ["A", "B"]
     assert detail.missing == ()
-    assert detail.complete is not None
-    assert [o.pc for o in detail.complete] == [
+    assert [o.pc for o in known(detail.complete)] == [
         o.pc for o in cached_pc(store, event_id, FOSTER)
     ]
     assert detail.refresh_jobs == ()
 
     drop_result(store, "A", FOSTER)
     queue = JobQueue(store)
-    job = queue.submit_refresh(event_id, FOSTER).job
-    assert job is not None
+    job = submit_refresh(queue, event_id)
     # A refresh for other settings, and a manoeuvre job, are not listed.
-    other = queue.submit_refresh(event_id, Settings(combined_hard_body_radius=5.0))
-    assert other.job is not None
+    submit_refresh(queue, event_id, Settings(combined_hard_body_radius=5.0))
     queue.submit(event_id, FOSTER)
-    detail = store.detail(event_id, FOSTER)
-    assert detail is not None
+    detail = known(store.detail(event_id, FOSTER))
     assert detail.missing == ("A",)
     assert detail.complete is None
     assert detail.observations[1][1] is not None
     assert detail.refresh_jobs == (job.id,)
     queue.cancel(job.id)
-    detail = store.detail(event_id, FOSTER)
-    assert detail is not None
+    detail = known(store.detail(event_id, FOSTER))
     assert detail.refresh_jobs == ()
 
 
@@ -240,7 +229,6 @@ def test_summary_of_an_assumed_covariance_reads_its_cdm(
     store.refresh(FOSTER)
     parsed = counting_parses(monkeypatch)
     (item,) = store.summaries(FOSTER, as_of=BEFORE).items
-    assert item.latest is not None
-    assert item.latest.assumed_covariance
+    assert known(item.latest).assumed_covariance
     assert item.provenance is expected
     assert len(parsed) == 1

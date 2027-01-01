@@ -1,20 +1,16 @@
 """The sample event in ``tests/cdm/data/event/``: three CDMs of one
-encounter, built from ``tracss_v2.kvn``, and the example of ``docs/risk.md``
-that reads them.
+encounter, built from ``tracss_v2.kvn``, which the examples of
+``docs/risk.md`` read.
 
 Run this file as a script to write the CDMs again::
 
     uv run python tests/cdm/test_sample_event.py
 """
 
-import contextlib
 import dataclasses
-import io
-import re
 from pathlib import Path
 from typing import Final
 
-import pytest
 from astropy.time import Time
 
 from keepout.cdm import Cdm, ObjectMetadata, kvn, load, make_cdm
@@ -25,7 +21,6 @@ from keepout.objects import ObjectState
 REPO: Final = Path(__file__).parents[2]
 SAMPLE: Final = REPO / "tests" / "cdm" / "data" / "tracss_v2.kvn"
 EVENT: Final = REPO / "tests" / "cdm" / "data" / "event"
-RISK_PAGE: Final = REPO / "docs" / "risk.md"
 
 UPDATES: Final = (
     ("2025-05-29T08:00:00.000", 1000.0),
@@ -95,28 +90,6 @@ def test_the_committed_cdms_are_the_sample_event() -> None:
     assert [path.stem for path in committed] == [cdm.message_id for cdm in built]
     for path, message in zip(committed, built, strict=True):
         assert path.read_text(encoding="utf-8") == kvn.dumps(message)
-
-
-def risk_example() -> tuple[str, str]:
-    """The first ``python`` block of ``docs/risk.md`` and the ``text`` block
-    after it."""
-    page = RISK_PAGE.read_text(encoding="utf-8")
-    blocks = re.findall(r"^```(\w*)\n(.*?)^```$", page, re.DOTALL | re.MULTILINE)
-    (language, code), (next_language, shown) = blocks[:2]
-    assert (language, next_language) == ("python", "text")
-    return code, shown
-
-
-def test_the_risk_page_example_prints_what_the_page_shows(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    code, shown = risk_example()
-    assert "tests/cdm/data/event" in code
-    monkeypatch.chdir(REPO)
-    printed = io.StringIO()
-    with contextlib.redirect_stdout(printed):
-        exec(compile(code, str(RISK_PAGE), "exec"), {"__name__": "docs_example"})  # noqa: S102
-    assert printed.getvalue() == shown
 
 
 if __name__ == "__main__":

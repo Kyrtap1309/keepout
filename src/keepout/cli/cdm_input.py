@@ -57,7 +57,7 @@ def load_cdms(files: Sequence[Path]) -> list[Cdm]:
     Raises
     ------
     typer.Exit
-        If a file cannot be read as a CDM: ``Error: <file>: <reason>``, status 1.
+        As :func:`read_cdm_files`.
     """
     from keepout import cdm
 

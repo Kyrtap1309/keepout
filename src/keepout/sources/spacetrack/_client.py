@@ -15,12 +15,11 @@ from keepout._types import JsonValue, override
 from keepout.errors import (
     AuthError,
     HttpStatusError,
-    OmmParseError,
     RateLimited,
     SourceUnavailable,
 )
 from keepout.omm.celestrak import loads_json
-from keepout.sources._format import refuse_format
+from keepout.sources._format import omm_reader
 from keepout.sources._store import cache_dir
 from keepout.sources.cache import cached_fetch
 from keepout.sources.catalog import Catalog, CatalogPart, Retrieval
@@ -143,13 +142,9 @@ class SpaceTrackClient:
         """The answer to ``query``, from the cache or Space-Track, read.
 
         A cached answer younger than ``max_age`` is read and returned.
-        Otherwise, if the query's class was asked for less than its interval
-        ago (by any query, in any process using this cache), nothing is sent
-        and :class:`~keepout.errors.RateLimited` is raised. Otherwise the
-        client logs in if needed, checks the record again (another process
-        may have queried meanwhile; the session stays open for
-        :meth:`close`), records the query at the time after the login, and
-        sends, reads and caches it.
+        Otherwise the query is sent, unless its class was asked for less than
+        its interval ago, by any query in any process using this cache. It
+        counts from when it is sent, also if it fails.
 
         Parameters
         ----------
@@ -241,11 +236,6 @@ class SpaceTrackClient:
             :data:`~keepout.sources.spacetrack.CLASS_INTERVALS` (8 h) if
             ``None``, and not less.
 
-        Returns
-        -------
-        PublicCdms
-            The summaries and their download.
-
         Raises
         ------
         ValueError, RateLimited, AuthError, SourceUnavailable, SourceFormatError
@@ -266,13 +256,12 @@ class SpaceTrackClient:
             self._send(Request("GET", LOGOUT_URL))
 
     def _reserve(self, query: Query) -> None:
-        """Record in the ledger that ``query`` is sent now, after checking
-        its class's interval, logging in if needed, and checking again.
+        """Record in the ledger that ``query`` is sent now, after checking its
+        class's interval, logging in if needed, and checking again.
 
-        Another process may have queried while this one logged in, so the
-        ledger is read again after the login and what it holds is kept; that
-        read, check and write hold the ledger's lock, so of two processes
-        only one passes.
+        Another process may have queried while this one logged in. The second
+        check and the write hold the ledger's lock, so of two processes only
+        one passes.
 
         Raises
         ------
@@ -300,14 +289,13 @@ class SpaceTrackClient:
     def _check_interval(
         self, query: Query, ledger: Mapping[str, float], now: float
     ) -> None:
-        """A check that ``query``'s class was not asked for less than its
-        interval before ``now``, by ``ledger``.
+        """Refuse ``query`` if its class was asked for too recently.
 
         Raises
         ------
         RateLimited
-            If ``ledger`` records a query of the class less than its
-            interval before ``now`` (or after it).
+            If ``ledger`` records a query of the class less than its interval
+            before ``now`` (or after it).
         """
         interval = query.interval
         last = ledger.get(query.request_class)
@@ -435,10 +423,7 @@ def read_catalog(data: bytes) -> tuple[Omm, ...]:
         If ``data`` is not UTF-8 OMM JSON (e.g. an error object instead of
         an array).
     """
-    try:
-        return loads_json(data.decode("utf-8"))
-    except (UnicodeDecodeError, OmmParseError) as exc:
-        refuse_format("Space-Track", "OMM JSON", data, exc)
+    return omm_reader(loads_json, "Space-Track", "OMM JSON")(data)
 
 
 def fetch_public_cdms(
@@ -449,11 +434,8 @@ def fetch_public_cdms(
     transport: Transport | None = None,
     now: Callable[[], float] = time.time,
 ) -> PublicCdms:
-    """As :meth:`SpaceTrackClient.fetch_public_cdms`, in a session closed after.
-
-    The session is a new :class:`SpaceTrackClient` of ``credentials``,
-    ``cache``, ``transport`` and ``now``; closing it logs out.
-    """
+    """As :meth:`SpaceTrackClient.fetch_public_cdms`, in a new
+    :class:`SpaceTrackClient` of the other arguments, logged out after."""
     return _in_session(
         lambda client: client.fetch_public_cdms(max_age=max_age),
         cache=cache,
@@ -471,11 +453,8 @@ def fetch_catalog(
     transport: Transport | None = None,
     now: Callable[[], float] = time.time,
 ) -> Catalog:
-    """As :meth:`SpaceTrackClient.fetch_catalog`, in a session closed after.
-
-    The session is a new :class:`SpaceTrackClient` of ``credentials``,
-    ``cache``, ``transport`` and ``now``; closing it logs out.
-    """
+    """As :meth:`SpaceTrackClient.fetch_catalog`, in a new
+    :class:`SpaceTrackClient` of the other arguments, logged out after."""
     return _in_session(
         lambda client: client.fetch_catalog(max_age=max_age),
         cache=cache,

@@ -1,8 +1,13 @@
 """The Space-Track request ledger's lock: one process reserves at a time."""
 
+import errno
+import fcntl
 import threading
 from pathlib import Path
 
+import pytest
+
+from keepout.errors import SourceFormatError
 from keepout.sources.spacetrack._ledger import LOCK_SUFFIX, RequestLedger
 
 
@@ -31,3 +36,18 @@ def test_the_ledger_lock_keeps_the_record(tmp_path: Path) -> None:
         ledger.write({"gp": 1.5})
     with ledger.locked():
         assert ledger.read() == {"gp": 1.5}
+
+
+def test_a_file_system_without_locks_is_an_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse(*args: object) -> None:
+        raise OSError(errno.ENOLCK, "No locks available")
+
+    monkeypatch.setattr(fcntl, "flock", refuse)
+    ledger = RequestLedger(tmp_path / "requests.json")
+    with (
+        pytest.raises(SourceFormatError, match=r"cannot lock .*No locks available"),
+        ledger.locked(),
+    ):
+        raise AssertionError("locked")

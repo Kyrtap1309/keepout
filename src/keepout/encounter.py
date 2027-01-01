@@ -121,11 +121,6 @@ def sigma_along(direction: FloatArray, covariance: FloatArray) -> float:
         A unit vector, shape ``(3,)``, in the covariance's frame.
     covariance
         A 3x3 position covariance [m^2].
-
-    Returns
-    -------
-    float
-        The standard deviation along the vector [m].
     """
     return float(np.sqrt(max(float(direction @ covariance @ direction), 0.0)))
 

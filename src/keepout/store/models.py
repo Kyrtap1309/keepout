@@ -3,7 +3,7 @@
 Times are UTC ISO-8601 text with nanoseconds
 (``YYYY-MM-DDTHH:MM:SS.fffffffff``, :class:`UtcTime`), so text order is time
 order and a TCA reads back as the CDM gave it. A foreign key deletes with its
-parent (``ON DELETE CASCADE``), but for the catalog of a CDM (``RESTRICT``).
+parent (``ON DELETE CASCADE``), except the catalog of a CDM (``RESTRICT``).
 Relationships never load on access (``lazy="raise"``): a query says what it
 loads. The migrations in ``keepout/store/migrations`` build the same tables: a
 test compares the two.
@@ -68,7 +68,7 @@ class JobStatus(enum.StrEnum):
     RUNNING = "running"
     """Claimed by a worker, under a lease it renews."""
     SUCCEEDED = "succeeded"
-    """Done: its plan is cached in the store."""
+    """Done: its result is cached in the store."""
     FAILED = "failed"
     """Ended with an error (:attr:`~keepout.store.Job.error`)."""
     CANCELLED = "cancelled"
@@ -148,13 +148,7 @@ class UtcTime(TypeDecorator[Time]):
 
 
 class StrEnumText(TypeDecorator[_E]):
-    """A member of a :class:`~enum.StrEnum` as its text.
-
-    Parameters
-    ----------
-    enum_type
-        The enum of the members stored.
-    """
+    """A member of ``enum_type``, a :class:`~enum.StrEnum`, as its text."""
 
     impl: TypeEngine[Any] | type[TypeEngine[Any]] = String
     cache_ok: bool | None = True

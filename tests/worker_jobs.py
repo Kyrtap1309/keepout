@@ -92,20 +92,6 @@ def exit_when_told(path: str, job: Job, workers: int | None) -> dict[str, JsonVa
     os._exit(1)
 
 
-def with_grandchild(path: str, job: Job, workers: int | None) -> dict[str, JsonValue]:
-    """No answer: starts a process of its own, as a pool would, writes its
-    pid to a ``grandchild`` file beside the store, then sleeps until
-    killed."""
-    grandchild = multiprocessing.get_context("spawn").Process(
-        target=time.sleep, args=(3600.0,)
-    )
-    grandchild.start()
-    written = _beside(path, "grandchild.part")
-    written.write_text(str(grandchild.pid))
-    written.replace(_beside(path, "grandchild"))
-    return sleep_forever(path, job, workers)
-
-
 def unpicklable(path: str, job: Job, workers: int | None) -> dict[str, JsonValue]:
     """A result that cannot be sent back: it holds a lock."""
     return {"lock": threading.Lock()}  # type: ignore[dict-item]

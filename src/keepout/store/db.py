@@ -1,17 +1,11 @@
-"""Opening a conjunction store: the SQLite engine, the schema revision and
-its upgrade.
+"""Opening a conjunction store: the SQLite engine, the schema revision and its
+upgrade.
 
 The schema is versioned by Alembic (``keepout/store/migrations``). A store
-opens only at the revision this keepout was built for: an older file is
-upgraded on request (:func:`upgrade`, ``keepout store upgrade``); a newer one,
-or another application's database, is never touched, not even switched to
-write-ahead logging.
-
-:func:`open_store` opens a store (re-exported as
-:func:`keepout.store.open_store`), checking its revision against
-:func:`head`. :func:`engine_for` makes the SQLAlchemy engine a
-:class:`~keepout.store.Store` runs on: write-ahead logging, foreign keys, and
-a wait of :data:`BUSY_TIMEOUT_MS` for another process's lock.
+opens only at the revision this keepout was built for (:func:`head`): an older
+file is upgraded on request (:func:`upgrade`, ``keepout store upgrade``). A
+newer one, or another application's database, is never touched, not even
+switched to write-ahead logging.
 """
 
 from __future__ import annotations
@@ -49,11 +43,9 @@ __all__ = [
 ]
 
 BUSY_TIMEOUT_MS: Final = 30_000
-"""How long a connection waits for a lock another one holds, in milliseconds
-(30 s); past it, the store raises :class:`~keepout.errors.StoreError`.
-
-SQLite's ``busy_timeout``, set on every connection of :func:`engine_for`: a
-writer waits this long for another process's write to end."""
+"""How long a connection of :func:`engine_for` waits for a lock another one
+holds, in milliseconds (30 s, SQLite's ``busy_timeout``); past it, the store
+raises :class:`~keepout.errors.StoreError`."""
 
 _MIGRATIONS: Final = "keepout.store:migrations"
 
@@ -75,16 +67,7 @@ def _scripts() -> ScriptDirectory:
 
 def head() -> str:
     """The schema revision this keepout reads and writes: the Alembic head of
-    its migrations.
-
-    :func:`open_store` opens only a store at this revision; :func:`upgrade`
-    brings an older one to it.
-
-    Returns
-    -------
-    str
-        The revision.
-    """
+    its migrations."""
     # The package ships at least one migration, so there is a head.
     return _scripts().get_current_head() or ""
 
@@ -226,17 +209,6 @@ def _require_head(path: str | Path | None, schema: _Schema) -> None:
     raise StoreError(f"{path} was made by an older keepout: run keepout store upgrade")
 
 
-@contextmanager
-def _inspected(path: Path) -> Generator[Engine]:
-    """An engine that changes nothing on connection (no write-ahead logging),
-    disposed of on exit."""
-    engine = _engine(path, foreign_keys=True)
-    try:
-        yield engine
-    finally:
-        engine.dispose()
-
-
 def _read_schema(path: Path) -> _Schema:
     """What a file holds of keepout's schema, read without changing it.
 
@@ -245,8 +217,12 @@ def _read_schema(path: Path) -> _Schema:
     StoreError
         If it cannot be read, or is no keepout store.
     """
-    with _inspected(path) as engine, _connected(engine, write=False) as connection:
-        return _schema(connection, path)
+    engine = _engine(path, foreign_keys=True)
+    try:
+        with _connected(engine, write=False) as connection:
+            return _schema(connection, path)
+    finally:
+        engine.dispose()
 
 
 @contextmanager
@@ -318,7 +294,7 @@ def _exists(path: Path) -> bool:
     Raises
     ------
     StoreError
-        If that cannot be told, e.g. its directory cannot be searched.
+        If that cannot be told: its directory cannot be searched, say.
     """
     try:
         return path.exists()

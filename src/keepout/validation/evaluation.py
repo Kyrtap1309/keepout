@@ -86,11 +86,6 @@ def run(case: ValidationCase, method: Method) -> PcResult:
         The validation case, with the options of its methods.
     method
         One of the case's methods.
-
-    Returns
-    -------
-    PcResult
-        The result.
     """
     return PcComputation(method, case.options)(case.conjunction)
 
@@ -170,11 +165,6 @@ def summarise(outcomes: Iterable[Outcome]) -> tuple[MethodSummary, ...]:
     ----------
     outcomes
         The outcomes, e.g. of :func:`evaluate`.
-
-    Returns
-    -------
-    tuple of MethodSummary
-        One summary per suite and method.
     """
     suites: dict[Suite, dict[Method, list[Outcome]]] = {}
     for outcome in outcomes:

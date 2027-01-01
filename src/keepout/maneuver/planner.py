@@ -345,11 +345,6 @@ class ManeuverPlan(ManeuverContext):
         ----------
         direction
             Prograde or retrograde.
-
-        Returns
-        -------
-        ManeuverOption or None
-            The option along ``direction``, or ``None``.
         """
         return self.prograde if direction is BurnDirection.PROGRADE else self.retrograde
 
@@ -553,9 +548,10 @@ def _option(
     )
 
 
-def _own_notes(result: PcResult, baseline: tuple[str, ...]) -> tuple[str, ...]:
-    """The notes of a burn: its result's diagnostics not in ``baseline``."""
-    return tuple(note for note in result.diagnostics if note not in baseline)
+def _own_notes(result: PcResult, known: tuple[str, ...]) -> tuple[str, ...]:
+    """The notes of a burn: its result's diagnostics that the plan's notes
+    (``known``) do not give."""
+    return tuple(note for note in result.diagnostics if note not in known)
 
 
 @dataclass(frozen=True, eq=False, slots=True)
@@ -570,7 +566,7 @@ class _Search:
     target_pc: float
     confirmation: PcComputation
     thresholds: Thresholds
-    baseline_notes: tuple[str, ...]
+    plan_notes: tuple[str, ...]
 
     def candidates(self, direction: BurnDirection) -> list[tuple[int, int]]:
         """The cells of a direction below the target, by ``(|Δv|, burn lead)``."""
@@ -597,7 +593,7 @@ class _Search:
             range_at_tca=float(self.cells.ranges[index]),
             target_pc=self.target_pc,
             thresholds=self.thresholds,
-            notes=_own_notes(result, self.baseline_notes),
+            notes=_own_notes(result, self.plan_notes),
         )
 
     def option(
@@ -697,74 +693,21 @@ def _burn_leads(event: ConjunctionEvent, grid: BurnGrid, period: float) -> Float
     return earliest - step * np.arange(steps + 1, dtype=np.float64)
 
 
-def _prepare(
-    event: ConjunctionEvent,
-    *,
-    target_pc: float,
-    compute: PcComputation,
-    policy: Policy,
-    combined_hard_body_radius: float | None,
-    thresholds: Thresholds,
-    grid: BurnGrid | None = None,
-) -> tuple[ManeuverContext, PcResult, float, _Forces]:
-    """:func:`prepare_maneuver`, with the baseline's own result, the
-    primary's orbital period and the forces; with a ``grid``, also the check
-    that its burn window is still open.
+def _require_open_window(event: ConjunctionEvent, grid: BurnGrid) -> None:
+    """Check that the latest CDM leaves time for a burn of ``grid``.
 
     Raises
     ------
-    ValueError
-        If ``target_pc`` is not in (0, 1).
     ManeuverError
-        As :func:`prepare_maneuver`, or if the CDM comes after the window of
-        ``grid`` has closed.
-    CdmParseError
-        If the primary's ``MANEUVERABLE`` is not ``YES``, ``NO`` or ``N/A``.
+        If it comes after the window has closed.
     """
-    require_open_probability(target_pc, "target_pc")
-    cdm = event.latest
-    if cdm.object1.maneuverable is Maneuverable.NO:
-        raise ManeuverError(
-            f"event {event.event_id}: the primary {cdm.object1.object_id} cannot "
-            "maneuver (MANEUVERABLE = NO)"
-        )
-    if grid is not None and time_to_tca(cdm) < grid.latest_lead:
+    created = time_to_tca(event.latest)
+    if created < grid.latest_lead:
         raise ManeuverError(
             f"event {event.event_id}: the latest CDM was created "
-            f"{before_tca(time_to_tca(cdm))}, after the burn window closed "
+            f"{before_tca(created)}, after the burn window closed "
             f"{before_tca(grid.latest_lead)}"
         )
-    conjunction = cdm.conjunction(
-        combined_hard_body_radius=combined_hard_body_radius, policy=policy
-    )
-    unknown = conjunction.unknown_covariance
-    if unknown:
-        labels = ", ".join(conjunction.label(role) for role in unknown)
-        raise ManeuverError(
-            f"event {event.event_id}: no burn can be planned without a covariance "
-            f"of {labels}"
-        )
-    # Both check the event before its Pc, which can take a minute, is computed.
-    period = _period(event, conjunction)
-    forces = _forces(event)
-    result = compute(conjunction)
-    context = ManeuverContext(
-        event=event,
-        conjunction=conjunction,
-        target_pc=target_pc,
-        thresholds=thresholds,
-        baseline=_option(
-            result,
-            burn_lead=0.0,
-            delta_v=0.0,
-            range_at_tca=conjunction.relative_motion.distance,
-            target_pc=target_pc,
-            thresholds=thresholds,
-        ),
-        confirmation=compute.resolved(result),
-        notes=_notes(result, cdm, conjunction),
-    )
-    return context, result, period, forces
 
 
 def prepare_maneuver(
@@ -800,11 +743,6 @@ def prepare_maneuver(
         Whose :attr:`~keepout.risk.Thresholds.basis` turns a result into the
         Pc compared with ``target_pc``.
 
-    Returns
-    -------
-    ManeuverContext
-        The event's baseline, ready for :func:`evaluate_burn`.
-
     Raises
     ------
     ValueError
@@ -817,15 +755,43 @@ def prepare_maneuver(
         If the CDM's conjunction or its Pc cannot be computed, e.g.
         :class:`~keepout.errors.HardBodyRadiusError` for a missing radius.
     """
-    context, _, _, _ = _prepare(
-        event,
-        target_pc=target_pc,
-        compute=compute,
-        policy=policy,
-        combined_hard_body_radius=combined_hard_body_radius,
-        thresholds=thresholds,
+    require_open_probability(target_pc, "target_pc")
+    cdm = event.latest
+    if cdm.object1.maneuverable is Maneuverable.NO:
+        raise ManeuverError(
+            f"event {event.event_id}: the primary {cdm.object1.object_id} cannot "
+            "maneuver (MANEUVERABLE = NO)"
+        )
+    conjunction = cdm.conjunction(
+        combined_hard_body_radius=combined_hard_body_radius, policy=policy
     )
-    return context
+    unknown = conjunction.unknown_covariance
+    if unknown:
+        labels = ", ".join(conjunction.label(role) for role in unknown)
+        raise ManeuverError(
+            f"event {event.event_id}: no burn can be planned without a covariance "
+            f"of {labels}"
+        )
+    # Checked before the event's Pc, which can take a minute, is computed.
+    _period(event, conjunction)
+    _forces(event)
+    result = compute(conjunction)
+    return ManeuverContext(
+        event=event,
+        conjunction=conjunction,
+        target_pc=target_pc,
+        thresholds=thresholds,
+        baseline=_option(
+            result,
+            burn_lead=0.0,
+            delta_v=0.0,
+            range_at_tca=conjunction.relative_motion.distance,
+            target_pc=target_pc,
+            thresholds=thresholds,
+        ),
+        confirmation=compute.resolved(result),
+        notes=_notes(result, cdm, conjunction),
+    )
 
 
 def plan_maneuver(
@@ -910,16 +876,17 @@ def plan_maneuver(
     # retrograde -0.0063 m/s 8.4e-06
     ```
     """
-    context, result, period, forces = _prepare(
+    _require_open_window(event, grid)
+    context = prepare_maneuver(
         event,
         target_pc=target_pc,
         compute=compute,
         policy=policy,
         combined_hard_body_radius=combined_hard_body_radius,
         thresholds=thresholds,
-        grid=grid,
     )
     conjunction = context.conjunction
+    period, forces = _period(event, conjunction), _forces(event)
     leads = _burn_leads(event, grid, period)
     delta_v = grid.delta_v
     effects = _effects(event, conjunction.primary.state, leads, delta_v, forces.primary)
@@ -934,7 +901,7 @@ def plan_maneuver(
         target_pc=target_pc,
         confirmation=context.confirmation,
         thresholds=thresholds,
-        baseline_notes=result.diagnostics,
+        plan_notes=context.notes,
     )
     prograde, prograde_notes = search.option(BurnDirection.PROGRADE)
     retrograde, retrograde_notes = search.option(BurnDirection.RETROGRADE)
@@ -974,8 +941,7 @@ def evaluate_burn(
     delta_v: float,
 ) -> ManeuverOption:
     """One burn of an event, on or off a plan's grid, by the confirmation of
-    ``plan`` and on the basis of
-    its thresholds.
+    ``plan`` and on the basis of its thresholds.
 
     Parameters
     ----------

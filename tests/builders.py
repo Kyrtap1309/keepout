@@ -6,15 +6,16 @@ import re
 import sqlite3
 import subprocess
 import sys
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from pathlib import Path
-from typing import NamedTuple, TypedDict, Unpack
+from typing import NamedTuple, TypedDict, TypeVar, Unpack
 
 import astropy.units as u
 import numpy as np
 import numpy.typing as npt
 import pytest
 from alembic import command
+from alembic.config import Config
 from astropy.time import Time
 from hypothesis import assume
 from hypothesis import strategies as st
@@ -45,6 +46,8 @@ from keepout.units import DAY, HOUR, KM
 from keepout.validation.cases import Suite, ValidationCase
 from keepout.validation.criteria import TWO_D, BoundCriterion
 
+_T = TypeVar("_T")
+
 CDM_DATA = Path(__file__).parent / "cdm" / "data"
 """Reference CDM files shared by the CDM and validation tests."""
 
@@ -61,6 +64,26 @@ def set_keyword(text: str, keyword: str, value: str) -> str:
     line = re.compile(rf"^{keyword}\s*=.*$", re.MULTILINE)
     assert line.search(text), keyword
     return line.sub(f"{keyword} = {value}", text, count=1)
+
+
+def b1_text(
+    message_id: str,
+    *,
+    created: str = "2010-03-12T22:31:12.000",
+    tca: str = "2010-03-13T22:37:52.618",
+    secondary: str = "30337",
+    conjunction_id: str | None = None,
+) -> str:
+    """:data:`B1_TEXT` with its header, TCA and secondary changed (by default
+    only its ``MESSAGE_ID``)."""
+    header = message_id
+    if conjunction_id is not None:
+        header += f"\nCONJUNCTION_ID = {conjunction_id}"
+    assert B1_TEXT.count("= 30337") == 1
+    text = B1_TEXT.replace("= 30337", f"= {secondary}")
+    text = set_keyword(text, "MESSAGE_ID", header)
+    text = set_keyword(text, "CREATION_DATE", created)
+    return set_keyword(text, "TCA", tca)
 
 
 KELVINS_EXCERPT = Path(__file__).parent / "sources" / "data" / "kelvins_excerpt.csv"
@@ -107,10 +130,10 @@ def well_posed(r: FloatArray, v: FloatArray) -> bool:
     return r_norm > 1.0 and v_norm > 1e-3 and h_norm > 1e-3 * r_norm * v_norm
 
 
-def known(covariance: Covariance | None) -> Covariance:
-    """The covariance, which the test knows is given."""
-    assert covariance is not None
-    return covariance
+def known(value: _T | None) -> _T:
+    """``value``, which the test knows is given."""
+    assert value is not None
+    return value
 
 
 def object_state(
@@ -494,15 +517,21 @@ def loaded_after(code: str, modules: Iterable[str]) -> Imports:
     return Imports(printed, [str(name) for name in loaded])
 
 
-def store_at(path: Path, revision: str) -> None:
-    """Make ``path`` a store at ``revision`` of the schema, as an older
-    keepout made it."""
+def migrate(path: Path, step: Callable[[Config, str], None], revision: str) -> None:
+    """Take the store at ``path`` to ``revision`` with ``step``
+    (``command.upgrade`` or ``command.downgrade``)."""
     engine = create_engine(f"sqlite:///{path}")
     try:
         with engine.begin() as connection:
-            command.upgrade(store_db._config(connection), revision)
+            step(store_db._config(connection), revision)
     finally:
         engine.dispose()
+
+
+def store_at(path: Path, revision: str) -> None:
+    """Make ``path`` a store at ``revision`` of the schema, as an older
+    keepout made it."""
+    migrate(path, command.upgrade, revision)
 
 
 def cached_pc(

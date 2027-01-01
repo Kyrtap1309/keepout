@@ -18,11 +18,11 @@ from __future__ import annotations
 
 import hashlib
 import json
-from typing import TYPE_CHECKING, Final, TypeVar, get_args
+from typing import TYPE_CHECKING, Final, TypeVar
 
 import keepout
 from keepout._json import boolean, number, text, texts
-from keepout._methods import Method
+from keepout._methods import METHOD_NAMES, Method
 from keepout._validation import require_choice
 from keepout.errors import StoreError
 from keepout.risk.observation import PC_KINDS, PcObservation
@@ -67,24 +67,11 @@ OBSERVATION_KEYS: Final = frozenset(
 
 _WHERE: Final = "cached observation: "
 
-_METHODS: Final[tuple[Method, ...]] = get_args(Method)
-
 _T = TypeVar("_T")
 
 
 def observation_to_json(observation: PcObservation) -> dict[str, JsonValue]:
-    """The JSON of an observation, without its full result.
-
-    Parameters
-    ----------
-    observation
-        The observation, e.g. of :meth:`~keepout.events.ConjunctionEvent.observations`.
-
-    Returns
-    -------
-    dict[str, JsonValue]
-        The JSON object.
-    """
+    """The JSON object of an observation, without its full result."""
     return {
         "time_to_tca": observation.time_to_tca,
         "source": observation.source,
@@ -133,22 +120,12 @@ def _required(value: _T | None, key: str) -> _T:
 def _method(name: str | None) -> Method | None:
     """A stored method name as a :data:`~keepout.pc.Method` (``ValueError``
     if it names none)."""
-    return None if name is None else require_choice(name, _METHODS, "method")
+    return None if name is None else require_choice(name, METHOD_NAMES, "method")
 
 
 def observation_from_json(data: Mapping[str, object]) -> PcObservation:
     """The observation of its JSON (:func:`observation_to_json`), without a
     full result.
-
-    Parameters
-    ----------
-    data
-        The JSON, as :func:`json.loads` returns it.
-
-    Returns
-    -------
-    PcObservation
-        The observation.
 
     Raises
     ------
@@ -194,23 +171,13 @@ def _key(fields: Mapping[str, object]) -> str:
 
 
 def result_key(settings: Settings) -> str:
-    """The key of the observations ``settings`` compute: the SHA-256 (hex)
-    of the JSON of keepout's version and what in ``settings`` changes a Pc.
+    """The key of the observations ``settings`` compute: the SHA-256, in lower-
+    case hexadecimal, of keepout's version and what in ``settings`` changes a
+    Pc.
 
-    A new keepout version, method, option, policy or radius gives a new key,
-    so a store never serves a Pc computed otherwise; the thresholds and the
-    manoeuvre target do not change it. A radius keys the same as an integer
-    or a float (``20`` and ``20.0``).
-
-    Parameters
-    ----------
-    settings
-        The operator's settings.
-
-    Returns
-    -------
-    str
-        The key, lower-case hexadecimal.
+    So a store never serves a Pc computed otherwise. The thresholds and the
+    manoeuvre target do not change the key. A radius keys the same as an
+    integer or a float (``20`` and ``20.0``).
     """
     compute, radius = settings.compute, settings.combined_hard_body_radius
     return _key(
@@ -224,25 +191,13 @@ def result_key(settings: Settings) -> str:
 
 
 def maneuver_key(settings: Settings, catalog: CatalogReference | None) -> str:
-    """The cache key of a plan: the SHA-256 (hex) of keepout's version, the
-    job kind (:data:`MANEUVER_KIND`), the settings and the sorted digests of
-    the catalog's files.
+    """The cache key of a plan: the SHA-256, in lower-case hexadecimal, of
+    keepout's version, the job kind (:data:`MANEUVER_KIND`), the settings as a
+    settings file holds them and the sorted digests of the catalog's files, if
+    any.
 
-    The settings are hashed as a settings file holds them. The catalog's
-    label and the files' names and paths do not change the key: the same
-    bytes give the same re-screens.
-
-    Parameters
-    ----------
-    settings
-        The settings of the plan.
-    catalog
-        The catalog the burns are re-screened against; ``None``: none.
-
-    Returns
-    -------
-    str
-        The key, lower-case hexadecimal.
+    The catalog's label and the files' names and paths do not change the key:
+    the same bytes give the same re-screens.
 
     Raises
     ------

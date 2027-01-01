@@ -13,7 +13,7 @@ import functools
 import inspect
 import json
 import sys
-from collections.abc import Callable, Generator, Mapping, Sequence
+from collections.abc import Callable, Collection, Generator, Mapping, Sequence
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Final, NoReturn, ParamSpec, TypeAlias, TypeVar
 
@@ -31,6 +31,7 @@ from keepout._text import (
     plural,
     utc,
 )
+from keepout.cli.extras import missing_extra
 from keepout.errors import HardBodyRadiusError, KeepoutError
 
 if TYPE_CHECKING:
@@ -46,6 +47,7 @@ __all__ = [
     "help_values",
     "isot",
     "minute",
+    "needing_extra",
     "objects",
     "pc_text",
     "plural",
@@ -91,20 +93,12 @@ sequence and mapping, so a command can pass tuples and read-only mappings."""
 
 
 def show(payload: Mapping[str, JsonOut], *text: RenderableType, as_json: bool) -> None:
-    """The output of a command: its result as JSON or as text for people.
+    """The output of a command: ``payload`` as JSON, after
+    ``"schema": JSON_SCHEMA``, if ``as_json``; otherwise ``text`` for people.
 
-    Parameters
-    ----------
-    payload
-        The result as JSON values, printed with ``as_json`` after
-        ``"schema": JSON_SCHEMA``.
-    *text
-        The result for people (strings, rich tables), printed otherwise; text
-        is printed as is (no rich markup or emoji codes) and long lines are
-        not broken. Unless standard output is a terminal, a table is printed
-        at its full width.
-    as_json
-        Whether ``--json`` was given.
+    The text (strings, rich tables) is printed as is (no rich markup or emoji
+    codes) and long lines are not broken. Unless standard output is a terminal,
+    a table is printed at its full width.
 
     Raises
     ------
@@ -162,6 +156,26 @@ def fail(message: str, status: ExitCode = ExitCode.ERROR) -> NoReturn:
     """
     typer.echo(f"Error: {message}", err=True)
     raise typer.Exit(status)
+
+
+@contextmanager
+def needing_extra(modules: Collection[str], hint: str) -> Generator[None]:
+    """A block that imports ``modules``, the top-level packages of an extra:
+    without the extra, it ends the command with ``hint``.
+
+    Raises
+    ------
+    typer.Exit
+        If the block cannot import a package of the extra: status 1.
+    ModuleNotFoundError
+        If it cannot import another module.
+    """
+    try:
+        yield
+    except ModuleNotFoundError as exc:
+        if not missing_extra(exc, modules):
+            raise
+        fail(hint)
 
 
 def objects(cdm: Cdm) -> str:

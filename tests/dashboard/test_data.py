@@ -2,14 +2,24 @@
 (``keepout.dashboard.listing``) and the event page's data path
 (``keepout.dashboard.event_data``), on the seed store."""
 
+from collections.abc import Iterator
 from pathlib import Path
 
 import dashboard_seed as seed
 import plotly.graph_objects as go
+import pytest
 
 from keepout.dashboard import event_data
-from keepout.dashboard.listing import PAGE_SIZE, read_page
+from keepout.dashboard.context import open_existing
+from keepout.dashboard.listing import PAGE_SIZE, page_of
 from keepout.settings import load_settings
+from keepout.store import Store
+
+
+@pytest.fixture
+def store(seed_db: Path) -> Iterator[Store]:
+    with open_existing(seed_db) as opened:
+        yield opened
 
 
 def _names(figure: go.Figure) -> list[str]:
@@ -17,13 +27,13 @@ def _names(figure: go.Figure) -> list[str]:
     return [str(trace.get("name", "")) for trace in figure.to_dict()["data"]]
 
 
-def test_read_page_moves_back_to_the_last_page(seed_db: Path) -> None:
+def test_a_page_past_the_end_moves_back_to_the_last_page(store: Store) -> None:
     settings = load_settings(seed.SETTINGS)
-    first = read_page(seed_db, settings, as_of=seed.seed_as_of(), include_past=True)
+    first = page_of(store, settings, as_of=seed.seed_as_of(), include_past=True)
     assert first.offset == 0
     assert first.limit == PAGE_SIZE
-    beyond = read_page(
-        seed_db,
+    beyond = page_of(
+        store,
         settings,
         as_of=seed.seed_as_of(),
         include_past=True,
@@ -33,15 +43,15 @@ def test_read_page_moves_back_to_the_last_page(seed_db: Path) -> None:
     assert beyond.items
 
 
-def test_read_event_of_no_event(seed_db: Path) -> None:
+def test_there_is_no_view_of_no_event(store: Store) -> None:
     settings = load_settings(seed.SETTINGS)
-    assert event_data.read_event(seed_db, "no-such-event", settings) is None
+    assert event_data.event_view(store, "no-such-event", settings) is None
 
 
-def test_event_data_path(seed_db: Path) -> None:
+def test_event_data_path(store: Store) -> None:
     settings = load_settings(seed.SETTINGS)
-    page = read_page(seed_db, settings, as_of=seed.seed_as_of())
-    view = event_data.read_event(seed_db, page.items[0].event_id, settings)
+    page = page_of(store, settings, as_of=seed.seed_as_of())
+    view = event_data.event_view(store, page.items[0].event_id, settings)
     assert view is not None
     assert not view.detail.missing
     trend = event_data.trend_of(view)

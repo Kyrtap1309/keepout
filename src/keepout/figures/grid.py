@@ -64,11 +64,6 @@ class GridPanel:
         ----------
         target_log_pc
             log10 of the target Pc.
-
-        Returns
-        -------
-        bool
-            ``True`` if a contour of the target crosses the cells.
         """
         values = self.log_pc
         known = values[np.isfinite(values)]

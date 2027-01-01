@@ -5,8 +5,9 @@
 **Where do I get a CDM to try keepout on?**
 :   The repository has two hand-written examples: `tests/cdm/data/tracss_v2.kvn`
     (CDM 2.0, an `HBR` for one object only) and `tests/cdm/data/b1_example.kvn`
-    (CDM 1.0, no `HBR`). Both need a combined hard-body radius, as in
-    [Probability of collision](index.md#probability-of-collision).
+    (CDM 1.0, no `HBR`). Both need a combined hard-body radius, as in the
+    [Quickstart](index.md#quickstart). `tests/cdm/data/event/` has the three
+    CDMs of one sample event, each with an `HBR` for both objects.
 
     For a week of CDMs on real satellites, run the
     [synthetic operator](cli.md#a-week-of-a-synthetic-operator). Its CDMs
@@ -87,8 +88,8 @@
 
 **Manoeuvre planning uses every CPU core and is still slow**
 :   The numerical libraries start a thread per core by default, which slows
-    the planner down. The `keepout` command limits them to one thread; in
-    Python, set `OMP_NUM_THREADS=1` and `OPENBLAS_NUM_THREADS=1` before
+    the computer down and makes the planner no faster. The `keepout` command
+    limits them to one thread. In Python, set `OMP_NUM_THREADS=1` and `OPENBLAS_NUM_THREADS=1` before
     starting it ([Time](maneuver.md#time)).
 
 ## Using keepout's results

@@ -103,11 +103,6 @@ if not TYPE_CHECKING:
         name
             The attribute asked for.
 
-        Returns
-        -------
-        object
-            The public name's value.
-
         Raises
         ------
         AttributeError
@@ -130,13 +125,7 @@ if not TYPE_CHECKING:
         return value
 
     def __dir__() -> list[str]:
-        """The package's names, with the public names not imported yet.
-
-        Returns
-        -------
-        list[str]
-            Every name, sorted.
-        """
+        """The package's names, with the public names not imported yet."""
         return sorted({*globals(), *_LAZY, "__version__"})
 
 

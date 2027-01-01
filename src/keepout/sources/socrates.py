@@ -1,16 +1,13 @@
 """SOCRATES Plus close-approach reports: the rows, in SI units.
 
-CelesTrak's SOCRATES (https://celestrak.org/SOCRATES/) screens the objects
-of its GP data with SGP4 and lists, for a week, the approaches within 5 km.
-:func:`keepout.sources.celestrak.fetch_socrates` downloads the latest report
-as CSV; :func:`read_socrates` (or
-:meth:`~keepout.sources.celestrak.SocratesReport.approaches`) reads it into
-:class:`SocratesApproach` rows.
+CelesTrak's SOCRATES (https://celestrak.org/SOCRATES/) screens the objects of
+its GP data with SGP4 and lists, for a week, the approaches within 5 km.
+:func:`keepout.sources.celestrak.fetch_socrates` downloads the latest report as
+CSV; :func:`read_socrates` reads it into :class:`SocratesApproach` rows.
 
-SOCRATES ran on the element sets of its own time: TCA minus ``DSE`` gives
-each object's epoch, to the 43 s of DSE's three decimals.
-:func:`epoch_matches` tells whether two element sets are the ones an
-approach was computed from.
+SOCRATES ran on the element sets of its own time: TCA minus ``DSE`` gives each
+object's epoch, to the 43 s of DSE's three decimals. :func:`epoch_matches`
+tells whether two element sets are the ones an approach was computed from.
 """
 
 from __future__ import annotations
@@ -98,11 +95,6 @@ def read_socrates(text: str) -> tuple[SocratesApproach, ...]:
         The report as CelesTrak sends it: a header of :data:`COLUMNS`, which
         may start with a byte-order mark, and one line per approach. Blank
         lines are ignored.
-
-    Returns
-    -------
-    tuple of SocratesApproach
-        The approaches, in file order.
 
     Raises
     ------

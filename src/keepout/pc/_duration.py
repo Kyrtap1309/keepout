@@ -36,12 +36,12 @@ def straight_line_half_window(
     hard_body_radius: float,
     n_sigma: float = SIGMA_REACH,
 ) -> float:
-    """Half-window of a straight-line encounter [s].
+    """Half-width [s] of the window of a straight-line encounter; infinite for zero
+    relative velocity.
 
-    With ``sigma_along`` the combined position standard deviation along the
-    relative velocity and ``R`` the hard-body radius, the rate is negligible
-    beyond ``(n_sigma * sigma_along + R) / |v|`` (``n_sigma`` defaults to
-    :data:`~keepout.pc._timeline.SIGMA_REACH`); infinite for zero relative velocity.
+    The rate is negligible beyond ``(n_sigma * sigma_along + R) / |v|``, with
+    ``sigma_along`` the combined position standard deviation along the relative
+    velocity and ``R`` the hard-body radius.
     """
     speed = float(np.linalg.norm(relative_velocity))
     if speed == 0.0:
@@ -63,11 +63,6 @@ def encounter_duration(conjunction: Conjunction) -> float:
         The conjunction at TCA, with an encounter plane. With a covariance
         unknown the known one alone is used, so the duration is then a lower
         bound.
-
-    Returns
-    -------
-    float
-        The encounter duration [s].
     """
     plane = conjunction.plane
     return 2.0 * straight_line_half_window(
@@ -79,12 +74,11 @@ def encounter_duration(conjunction: Conjunction) -> float:
 
 
 def long_encounter(conjunction: Conjunction, duration: float) -> float | None:
-    """``duration`` as a fraction of the primary's orbital period, if too long.
+    """``duration`` [s] as a fraction of the primary's orbital period, if that is
+    above :data:`DURATION_LIMIT`, else ``None``.
 
-    ``None`` if it is within :data:`DURATION_LIMIT`, or if the primary is
-    unbound (no period). The period is the two-body one of the primary's
-    state, which needs no covariance, so the check holds with a covariance
-    unknown too.
+    ``None`` too if the primary is unbound (no period). The period is the
+    two-body one of the primary's state, so the check needs no covariance.
     """
     period = orbital_period(conjunction.primary.state)
     if period is None or duration <= DURATION_LIMIT * period:

@@ -763,11 +763,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             f"{len(report.approaches())} SOCRATES approaches"
         )
         return 0
-    building = args.command == "build"
     return snapshot_files.build_or_verify(
-        raw=args.raw if building else None,
+        raw=args.raw,
         data=args.data,
-        check=building and args.check,
+        check=args.check,
         from_raw=inputs_from_raw,
         from_data=inputs_from_data,
         files=stored_files,

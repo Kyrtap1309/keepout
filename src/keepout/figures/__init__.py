@@ -2,16 +2,20 @@
 
 Each figure is a frozen dataclass of arrays and labels, drawn by whoever
 holds a plotting library (matplotlib for the reports, Plotly for the
-dashboard): :func:`trend_figure` gives an event's Pc against the time to
-TCA (:class:`TrendFigure`), :func:`grid_figure` the heatmap of a manoeuvre
-plan (:class:`GridFigure`, a :class:`GridPanel` per direction),
-:func:`encounter_figure` the encounter-plane picture
-(:class:`EncounterFigure`) and :func:`geometry_figure` the 3-D relative
-geometry at TCA in the primary's RTN frame (:class:`GeometryFigure`).
-:mod:`~keepout.figures.palette` holds the shared colour-blind-safe colours
-and the words of threshold lines and of what a Pc rests on
-(:data:`PROVENANCE_LABELS`, explained by :data:`PROVENANCE_HELP`, for a
-:class:`keepout.risk.Provenance`).
+dashboard):
+
+- :func:`trend_figure`: an event's Pc against the time to TCA
+  (:class:`TrendFigure`);
+- :func:`grid_figure`: the heatmap of a manoeuvre plan (:class:`GridFigure`,
+  a :class:`GridPanel` per direction);
+- :func:`encounter_figure`: the encounter-plane picture
+  (:class:`EncounterFigure`);
+- :func:`geometry_figure`: the 3-D relative geometry at TCA in the primary's
+  RTN frame (:class:`GeometryFigure`).
+
+:mod:`~keepout.figures.palette` holds the shared colour-blind-safe colours,
+the words of threshold lines and those of a :class:`keepout.risk.Provenance`,
+what a Pc rests on (:data:`PROVENANCE_LABELS`, :data:`PROVENANCE_HELP`).
 """
 
 from keepout.figures.encounter import SIGMAS, EncounterFigure, encounter_figure

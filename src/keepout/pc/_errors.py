@@ -69,14 +69,7 @@ class UnusableOrbit(GeometryError):
 def require_known_covariance(
     unknown: tuple[Role, ...], method: Method | None = None
 ) -> None:
-    """A check that no covariance is unknown (:class:`MissingCovariance` if one is).
-
-    Parameters
-    ----------
-    unknown
-        Objects whose covariance is unknown.
-    method
-        Method name, for the message (see :class:`MissingCovariance`).
+    """A check that no covariance is unknown; ``method`` is named in the error.
 
     Raises
     ------

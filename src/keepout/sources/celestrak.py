@@ -1,40 +1,23 @@
 """CelesTrak: public GP element sets and SOCRATES close-approach reports.
 
 CelesTrak (https://celestrak.org) republishes the general perturbations (GP)
-element sets of the 18th Space Defense Squadron from Space-Track.org in
-groups; there is no single query for every object. The groups of
-:data:`PUBLIC_GROUPS` together form the public catalog, about 20 000
-objects: not the whole catalog of about 32 000, as most rocket bodies and
-debris are in no group (the full catalog is Space-Track's ``gp`` query,
-:func:`keepout.sources.spacetrack.fetch_catalog`, which needs an account).
-Element sets are fetched as CSV (one OMM keyword per column), a third of the
-size of the JSON form, and read by :func:`keepout.omm.celestrak.loads_csv`.
-A SOCRATES report is kept as text and read by
-:meth:`SocratesReport.approaches` (see :mod:`keepout.sources.socrates`).
+element sets of Space-Track.org in groups. :func:`fetch_catalog` downloads
+those of :data:`PUBLIC_GROUPS`, which together form its public catalog: about
+20 000 of the 32 000 objects (:func:`keepout.sources.spacetrack.fetch_catalog`
+gives all, with an account). :func:`fetch_group` gives one group and
+:func:`fetch_socrates` the latest SOCRATES report
+(:mod:`keepout.sources.socrates`).
 
 The client follows CelesTrak's usage policy
-(https://celestrak.org/usage-policy.php):
+(https://celestrak.org/usage-policy.php), which blocks clients that ignore
+errors: a download is reused for at least :data:`TTL`, HTTP 403 means the
+cached copy is current, and nothing is retried. Element sets are fetched as
+CSV, a third of the size of the JSON form. Cached copies live under
+``<cache>/celestrak/`` (``gp/<group>.csv`` and ``socrates/sort-minRange.csv``).
 
-- GP data change about every two hours, and each URL should be downloaded
-  at most once per change. A download is cached and reused for at least
-  :data:`TTL` (2 h) without asking CelesTrak again.
-- CelesTrak answers a repeat download of unchanged data with HTTP 403. The
-  cached copy is then current: it is returned, and the time of the check is
-  recorded, so the next request again waits :data:`TTL`.
-- Any other status than 200 OK, and any network error, raises at once;
-  nothing is retried (clients that ignore errors are blocked).
-- Requests name keepout, its version and its home page in the
-  ``User-Agent``.
-
-Cached copies live under ``<cache>/celestrak/`` (``gp/<group>.csv`` and
-``socrates/sort-minRange.csv``), each with a ``.meta.json`` file holding its
-URL, SHA-256 digest and the times it was downloaded and last checked. Both
-files are written atomically; a copy whose metadata cannot be read, or whose
-digest does not match, is not used.
-
-The data is basic space situational awareness data of USSPACECOM (18th
-Space Defense Squadron), from Space-Track.org via CelesTrak; cite it as
-such when you republish it.
+The data is basic space situational awareness data of USSPACECOM (18th Space
+Defense Squadron), from Space-Track.org via CelesTrak; cite it as such when you
+republish it. The guide: ``docs/screening.md``.
 """
 
 from __future__ import annotations
@@ -117,11 +100,6 @@ def download_once(url: str) -> bytes:
     url
         A CelesTrak URL, e.g. of :func:`group_url`.
 
-    Returns
-    -------
-    bytes
-        The response body.
-
     Raises
     ------
     HttpStatusError
@@ -150,11 +128,6 @@ class SocratesReport:
     def approaches(self) -> tuple[SocratesApproach, ...]:
         """The approaches of the report, in its order (the last report's kept).
 
-        Returns
-        -------
-        tuple of SocratesApproach
-            The approaches, in report order.
-
         Raises
         ------
         SourceFormatError
@@ -171,11 +144,6 @@ def group_url(name: str) -> str:
     ----------
     name
         The name of a CelesTrak GP group, e.g. ``active`` or ``stations``.
-
-    Returns
-    -------
-    str
-        The URL of the group's CSV.
 
     Raises
     ------
@@ -213,11 +181,6 @@ def fetch_group(
         Downloads a URL; :func:`download_once` (no retries) by default.
     now
         Gives the current Unix time [s], by which cached copies age.
-
-    Returns
-    -------
-    CatalogPart
-        The group's element sets and their download.
 
     Raises
     ------
@@ -285,21 +248,16 @@ def fetch_socrates(
     download: Downloader = download_once,
     now: Callable[[], float] = time.time,
 ) -> SocratesReport:
-    """The latest SOCRATES Plus report (:data:`SOCRATES_URL`).
+    """The latest SOCRATES Plus report (:data:`SOCRATES_URL`), cached and
+    fetched like a GP group (:func:`fetch_group`).
 
-    Cached and fetched like a GP group (see :func:`fetch_group`). The text
-    is given as CelesTrak sends it, once checked to be a report
+    The text is given as CelesTrak sends it, once checked to be a report
     :func:`~keepout.sources.socrates.read_socrates` reads.
 
     Parameters
     ----------
     cache, max_age, download, now
         As for :func:`fetch_group`.
-
-    Returns
-    -------
-    SocratesReport
-        The report and its download.
 
     Raises
     ------

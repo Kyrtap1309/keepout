@@ -1,13 +1,8 @@
 """The interface every propagator gives: states of many objects at many times.
 
-A :class:`Propagator` holds N objects and returns, for a reference epoch and
-an array of time offsets, an :class:`Ephemeris`: positions [m], velocities
-[m/s] and an error code for every object at every time, in one inertial
-frame. It also bounds each object's distance from the Earth's centre over a
-time span (:class:`RadiusBounds`), which screening's apogee/perigee filter
-needs before anything is propagated. Screening depends on this interface
-only, so that SGP4 (:class:`~keepout.propagation.sgp4_prop.Sgp4Propagator`)
-and a numerical propagator can be used alike.
+Screening depends on :class:`Propagator` only, so SGP4
+(:class:`~keepout.propagation.sgp4_prop.Sgp4Propagator`) and a numerical
+propagator can be used alike.
 """
 
 from __future__ import annotations
@@ -141,11 +136,6 @@ def object_indices(indices: npt.ArrayLike, size: int) -> IndexArray:
     size
         Length of the sequence.
 
-    Returns
-    -------
-    IndexArray
-        The positions.
-
     Raises
     ------
     ValueError
@@ -242,8 +232,7 @@ class Ephemeris:
     @property
     def times(self) -> Time:
         """The times of the grid, shape ``(T,)``."""
-        times: Time = self.epoch + self.offsets * u.s  # astropy.units is untyped
-        return times
+        return self.epoch + self.offsets * u.s
 
     @property
     def valid(self) -> BoolArray:
@@ -333,12 +322,15 @@ class Propagator(Protocol):
         ----------
         indices
             Positions of the objects to keep, in the order wanted; a
-            one-dimensional array of integers in ``[0, len(self))``.
+            one-dimensional array of integers in ``[0, len(self))`` (repeats
+            allowed).
 
-        Returns
-        -------
-        Self
-            A propagator of the objects ``rows``.
+        Raises
+        ------
+        ValueError
+            If ``indices`` are not integers in one dimension.
+        IndexError
+            If an index is outside ``[0, len(self))``.
         """
         ...
 
@@ -357,6 +349,13 @@ class Propagator(Protocol):
         Ephemeris
             The states [m, m/s] in :attr:`frame`, one row per object and
             offset.
+
+        Raises
+        ------
+        ValueError
+            If ``epoch`` is not one time, the offsets are not finite numbers in
+            at most one dimension, or the propagator has no states at one of
+            them.
         """
         ...
 
@@ -378,6 +377,12 @@ class Propagator(Protocol):
         -------
         RadiusBounds
             The lowest and highest radius of each object over the span [m].
+
+        Raises
+        ------
+        ValueError
+            If ``start`` is not one time, or ``duration`` is not finite and
+            >= 0.
         """
         ...
 

@@ -70,6 +70,7 @@ jobs:
       - run: uv sync --locked
       - run: uv run python tools/iridium_cosmos_data.py verify
       - run: uv run python tools/iridium_cosmos_report.py --check
+      - run: uv run pytest -m nightly -v
 
   audit:
     # Known vulnerabilities in every locked package, extras and dev tools included.

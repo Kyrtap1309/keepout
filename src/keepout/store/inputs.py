@@ -41,8 +41,7 @@ class CdmInput:
 
     @classmethod
     def read(cls, path: Path) -> CdmInput:
-        """The CDM of a KVN or XML file (UTF-8, gzip-compressed or not),
-        its origin the path.
+        """The CDM of a file (UTF-8, gzip-compressed or not).
 
         Parameters
         ----------

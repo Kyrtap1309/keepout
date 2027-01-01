@@ -10,15 +10,17 @@ have no TLE form, which is why OMM replaces it.
 
 Each field becomes its OMM keyword's text, read like any other OMM, so
 :func:`~keepout.propagation.satrec_of` gives the record
-:meth:`sgp4.api.Satrec.twoline2rv` makes from the lines. Two-digit years
-57-99 are 1957-1999 and 00-56 are 2000-2056; an epoch before 1972 is
-refused, as in every OMM (:func:`~keepout.ccsds.epochs.parse_epoch`). The
-epoch's day fraction has eight digits, a grid of 864 microseconds, so it
-becomes whole microseconds exactly. A TLE without a name line gets the
-``OBJECT_NAME`` ``UNKNOWN``, and a blank international designator the
-``OBJECT_ID`` ``UNKNOWN``, as CCSDS 502.0-B-3 (table 4-2) asks; a blank
-classification or ephemeris type takes the CCSDS default
-(:data:`~keepout.omm.keywords.DEFAULTS`).
+:meth:`sgp4.api.Satrec.twoline2rv` makes from the lines:
+
+- Two-digit years 57-99 are 1957-1999 and 00-56 are 2000-2056; an epoch
+  before 1972 is refused, as in every OMM.
+- The epoch's day fraction has eight digits, a grid of 864 microseconds, so
+  it becomes whole microseconds exactly.
+- A missing name line or a blank international designator gives the
+  ``OBJECT_NAME`` or ``OBJECT_ID`` ``UNKNOWN``, as CCSDS 502.0-B-3 (table
+  4-2) asks.
+- A blank classification or ephemeris type takes the CCSDS default
+  (:data:`~keepout.omm.keywords.DEFAULTS`).
 """
 
 from __future__ import annotations

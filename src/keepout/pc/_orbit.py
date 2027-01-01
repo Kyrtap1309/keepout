@@ -1,10 +1,9 @@
 """One object's orbit and its uncertainty in equinoctial elements.
 
-The 3-D methods treat the Gaussian uncertainty at TCA as Gaussian in the
-equinoctial elements, not in Cartesian space (Hall 2021, sec. IV): a sample
-displaced along track then stays on a curved orbit instead of leaving it along
-the tangent. For large along-track uncertainty this matters — a 180 km
-displacement along the tangent puts a Cartesian sample ~2.3 km above the orbit.
+The 3-D methods treat the uncertainty at TCA as Gaussian in the equinoctial
+elements, not in Cartesian space (Hall 2021, sec. IV), so a sample displaced
+along track stays on a curved orbit. What that changes is in "Two-body
+motion in equinoctial elements" in ``docs/pc-3d.md``.
 """
 
 from __future__ import annotations
@@ -77,23 +76,13 @@ class OrbitUncertainty:
     def expansions(
         self, centres: FloatArray, t: FloatArray
     ) -> tuple[FloatArray, FloatArray]:
-        """First-order Gaussians of the Cartesian state (Hall 2021, eq. 44).
+        """First-order Gaussians of the Cartesian state (Hall 2021, eq. 44): mean
+        states ``(m, 6)`` and covariances ``(m, 6, 6)``.
 
-        At each time the two-body motion is linearised about its own TCA
-        elements, which need not be the mean; the Jacobians come from one
-        batched complex-step evaluation.
-
-        Parameters
-        ----------
-        centres
-            TCA elements to linearise about, shape ``(m, 6)``.
-        t
-            Times [s from TCA], shape ``(m,)``.
-
-        Returns
-        -------
-        tuple
-            Mean states ``(m, 6)`` and covariances ``(m, 6, 6)``.
+        At each of the times ``t`` [s from TCA], shape ``(m,)``, the two-body motion
+        is linearised about its own TCA elements in ``centres``, shape ``(m, 6)``,
+        which need not be the mean. The Jacobians come from one batched complex-step
+        evaluation.
         """
         times = np.asarray(t, dtype=np.float64).ravel()
         centres = np.asarray(centres, dtype=np.float64).reshape(times.size, 6)

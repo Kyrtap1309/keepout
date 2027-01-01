@@ -57,12 +57,11 @@ def _clearance(gaussians: Gaussians, hard_body_radius: float) -> FloatArray:
 
 
 def negligible(gaussians: Gaussians, hard_body_radius: float) -> BoolArray:
-    """Where the rate is taken as 0: the mean relative position farther from
-    the hard-body sphere than :data:`NEGLIGIBLE_DISTANCE` allows.
+    """Where the rate is taken as 0: the mean relative position farther from the
+    hard-body sphere than :data:`NEGLIGIBLE_DISTANCE` allows.
 
-    The distance is measured against the largest combined position variance,
-    so it is a lower bound on the Mahalanobis distance in every direction:
-    no point of the sphere is nearer the mean than ``clearance`` in metres.
+    The distance is measured against the largest combined position variance, so
+    it is a lower bound on the Mahalanobis distance in every direction.
     """
     largest = np.linalg.eigvalsh(gaussians.combined_position_covariance)[:, -1]
     clearance = _clearance(gaussians, hard_body_radius)
@@ -104,19 +103,21 @@ def screen(rate: CollisionRate, window: tuple[float, float]) -> list[Candidate]:
     """Candidate intervals of ``window``: where ``rate`` may not be 0.
 
     The window is cut into cells. On each, the clearance between the mean
-    positions (their distance less the hard-body radius) is bounded from
-    below by its value at the cell centre minus how far two-body motion can
-    close it within half a cell: ``|dv| h/2 + a_max (h/2)^2 / 2``, with
-    ``a_max`` the sum of the two perigee accelerations. This is exact for
-    the mean trajectories. The largest position variance over a cell is taken as
-    :data:`SCREEN_VARIANCE_MARGIN` times the largest at the cell and its
-    two neighbours (it varies smoothly over a cell of at most
-    :data:`SCREEN_PERIOD_FRACTION` of an orbit, and grows convexly along
-    track). Where even this bounded clearance exceeds the reach of
-    :data:`NEGLIGIBLE_DISTANCE`, :func:`negligible` holds throughout the
-    cell and the rate is exactly 0. The cell size is the time the mean
-    relative position takes to cross that reach, within
-    :data:`SCREEN_MIN_CELLS` and :data:`SCREEN_MAX_CELLS` cells.
+    positions (their distance less the hard-body radius) is bounded from below
+    by its value at the cell centre minus how far two-body motion can close it
+    within half a cell: ``|dv| h/2 + a_max (h/2)^2 / 2``, with ``a_max`` the sum
+    of the two perigee accelerations. This is exact for the mean trajectories.
+
+    The largest position variance over a cell is taken as
+    :data:`SCREEN_VARIANCE_MARGIN` times the largest at the cell and its two
+    neighbours. (It varies smoothly over a cell of at most
+    :data:`SCREEN_PERIOD_FRACTION` of an orbit, and grows convexly along track.)
+
+    Where even this bounded clearance exceeds the reach of
+    :data:`NEGLIGIBLE_DISTANCE`, :func:`negligible` holds throughout the cell and
+    the rate is exactly 0. The cell size is the time the mean relative position
+    takes to cross that reach, within :data:`SCREEN_MIN_CELLS` and
+    :data:`SCREEN_MAX_CELLS` cells.
     """
     start, end = window
     count = _cell_count(rate, window)

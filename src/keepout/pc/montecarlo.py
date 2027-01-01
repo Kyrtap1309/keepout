@@ -1,19 +1,14 @@
 """Monte Carlo Pc with a Clopper-Pearson confidence interval.
 
-Each sample draws both objects' TCA states from their Gaussians in equinoctial
-elements, moves them by two-body motion and
-counts a collision when the relative distance first drops below the combined
-hard-body radius inside the window. Samples already overlapping at the window
-start are not collisions in the window (only entries count, as in Hall 2021
-and CARA's two-body Monte Carlo); such a sample is not counted even if it
-leaves and enters again later. Their fraction is reported.
+Each sample draws both objects' TCA states from their Gaussians in
+equinoctial elements, moves them by two-body motion and counts a collision
+when the relative distance first drops below the combined hard-body radius
+inside the window. A sample already inside at the window's start is not
+counted, even if it leaves and enters again later; the fraction of these is
+reported. Time is only searched inside the encounter segments of the 3D-Nc
+rate scan (:mod:`keepout.pc._encounters`).
 
-Time is only searched inside the encounter segments of the 3D-Nc rate scan:
-outside them the collision rate is below 1e-16 of its peak. Within a segment
-the distance is checked on the scan grid, and wherever a lower bound on a
-sample's distance between two grid points is below the hard-body radius, its closest
-approach is refined by Newton's method on ``r.v = 0`` (slope
-``d(r.v)/dt = v.v + r.a``, ``a`` the two-body relative acceleration).
+The guide: ``docs/pc-3d.md`` ("Monte Carlo").
 """
 
 from __future__ import annotations
@@ -102,25 +97,21 @@ class _SamplePairs(NamedTuple):
         """The sample pairs ``rows``."""
         return _SamplePairs(self.primary.subset(rows), self.secondary.subset(rows))
 
-    def _states(
-        self, t: float | FloatArray, rows: slice | IndexArray
-    ) -> tuple[FloatArray, FloatArray]:
+    def _states(self, t: float | FloatArray) -> tuple[FloatArray, FloatArray]:
         """Both objects' Cartesian states ``(m, 6)`` at ``t``."""
-        return self.primary.cartesian(t, rows), self.secondary.cartesian(t, rows)
+        return self.primary.cartesian(t), self.secondary.cartesian(t)
 
-    def motion(
-        self, t: float | FloatArray, rows: slice | IndexArray = slice(None)
-    ) -> tuple[FloatArray, FloatArray]:
+    def motion(self, t: float | FloatArray) -> tuple[FloatArray, FloatArray]:
         """Relative position and velocity at ``t``."""
-        primary, secondary = self._states(t, rows)
+        primary, secondary = self._states(t)
         relative = secondary - primary
         return relative[:, :3], relative[:, 3:]
 
     def relative(
-        self, t: float | FloatArray, rows: slice | IndexArray = slice(None)
+        self, t: float | FloatArray
     ) -> tuple[FloatArray, FloatArray, FloatArray]:
         """Relative position, velocity and acceleration at ``t``."""
-        primary, secondary = self._states(t, rows)
+        primary, secondary = self._states(t)
         relative = secondary - primary
         return (
             relative[:, :3],
@@ -183,10 +174,10 @@ def _entries_between(
     """The ``candidates`` that get within ``hard_body_radius`` between two grid
     points.
 
-    Only samples whose distance may drop below it in between are
-    refined. The distance in between is at least half of the two distances'
-    sum less the distance covered over the gap at the bounding speed,
-    ``_SPEED_BOUND_FACTOR`` times the larger of the two speeds.
+    Only samples whose distance may drop below it in between are refined. That
+    distance is at least half of the two distances' sum less the distance
+    covered over the gap at ``_SPEED_BOUND_FACTOR`` times the larger of the two
+    speeds.
     """
     gap = later.t - earlier.t
     bound = 0.5 * (
@@ -387,13 +378,6 @@ class _Sampler:
         return int(np.count_nonzero(hit & ~inside)), int(np.count_nonzero(inside))
 
 
-def _batch_counts(
-    sampler: _Sampler, stream: np.random.SeedSequence, count: int
-) -> _Counts:
-    """:meth:`_Sampler.batch`, at module level for the processes of a pool."""
-    return sampler.batch(stream, count)
-
-
 def _batch_results(
     sampler: _Sampler,
     counts: list[int],
@@ -412,9 +396,7 @@ def _batch_results(
             for count, stream in jobs:
                 yield sampler.batch(stream, count)
             continue
-        futures = [
-            pool.submit(_batch_counts, sampler, stream, count) for count, stream in jobs
-        ]
+        futures = [pool.submit(sampler.batch, stream, count) for count, stream in jobs]
         for future in futures:
             yield future.result()
 

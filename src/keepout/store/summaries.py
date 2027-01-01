@@ -1,16 +1,14 @@
-"""What the store reads out: the events list of the dashboard (a page of
-stored events, each summed up), an event's detail, and the jobs of the
-queue and of the manoeuvre planner.
+"""What the store reads out: the events list of the dashboard (a page of stored
+events, each summed up), an event's detail, and the jobs of the queue and of
+the manoeuvre planner.
 
 :meth:`keepout.store.Store.summaries` reads a page of events
 (:class:`SummaryPage`) in a fixed number of queries, whatever its length
-(:func:`keepout.store.queries.read_page`): the count, the page's events,
-their CDMs with the Pc cached for the settings, the latest CDM of each, and
-their active jobs. An event's latest CDM is parsed only when its Pc rests on
-an assumed covariance, whose provenance its header comments tell
-(:func:`keepout.risk.provenance`). Each event's risk is
+(:func:`keepout.store.queries.read_page`). Each event's risk is
 :func:`~keepout.risk.assess` of the Pc observations cached for it: none is
-computed here.
+computed here. An event's latest CDM is parsed only when its Pc rests on an
+assumed covariance, whose provenance its header comments tell
+(:func:`keepout.risk.provenance`).
 """
 
 from __future__ import annotations
@@ -232,10 +230,8 @@ def _summary(rows: EventRows, thresholds: Thresholds) -> EventSummary:
 
     Raises
     ------
-    StoreError
-        If a cached observation cannot be read.
-    CdmParseError
-        If its latest CDM, parsed for an assumed covariance, no longer parses.
+    StoreError, CdmParseError
+        As :func:`summarize`.
     """
     observations = decoded(rows.payloads)
     latest = observations[-1]
@@ -344,11 +340,6 @@ class Job:
         ----------
         row
             The job's row in the store.
-
-        Returns
-        -------
-        Job
-            The job.
         """
         return cls(
             id=row.id,

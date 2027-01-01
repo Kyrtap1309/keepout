@@ -1,12 +1,11 @@
 """What the readers of every CCSDS message family share: the family's
 errors, values with their place in the message, and keyword uniqueness.
 
-A message family (CDM, OMM) is described once by a :class:`Family`, which
-the helpers of :mod:`keepout.ccsds.files`, :mod:`keepout.ccsds.kvn` and
-:mod:`keepout.ccsds.xml` take to raise the family's errors. A reader gives
-each keyword value as a :class:`Located` (its text, unit, line or element
-path) and collects a message part in :class:`KeywordValues`, which refuses
-a repeated keyword the same way in every family.
+A :class:`Family` describes a message family (CDM, OMM) once; the helpers
+of :mod:`keepout.ccsds.files`, :mod:`~keepout.ccsds.kvn` and
+:mod:`~keepout.ccsds.xml` take it to raise the family's errors. A reader
+gives each keyword value as a :class:`Located` and collects a message part
+in :class:`KeywordValues`.
 """
 
 from __future__ import annotations
@@ -86,11 +85,6 @@ class Family:
             The message file: UTF-8 text, gzip-compressed or not.
         loads
             The family's reader of a message's text.
-
-        Returns
-        -------
-        object
-            The message, as ``loads`` returns it.
 
         Raises
         ------

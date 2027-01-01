@@ -28,9 +28,6 @@ SOCRATES: Final = "socrates-excerpt.csv.gz"
 FIXTURE: Final = "celestrak-fixture.csv"
 """About 200 objects of the catalog, CelesTrak CSV."""
 
-MANIFEST: Final = "manifest.json"
-"""Downloads, counts and digests of the other files."""
-
 FAST_SPEED: Final = 1_000.0
 """Least relative speed of a fast approach [m/s], whose TCA SOCRATES gives
 to the millisecond; slower ones (formation flyers) are ill-conditioned."""

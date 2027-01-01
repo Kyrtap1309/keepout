@@ -1,7 +1,7 @@
 import json
 import re
 from pathlib import Path
-from typing import Any, get_args
+from typing import Any
 
 import pytest
 from cli_builders import (
@@ -15,10 +15,10 @@ from cli_builders import (
 )
 from inline_snapshot import snapshot
 
+from keepout._methods import METHOD_CHOICES, METHOD_NAMES
 from keepout.cdm import xml
-from keepout.cli.assess import PcMethod, method_choice
 from keepout.cli.output import ExitCode
-from keepout.pc import METHODS, Method
+from keepout.pc import METHODS
 
 
 def green() -> str:
@@ -47,7 +47,7 @@ Event         TCA (UTC)         Objects        Miss (m)  CDMs        Pc  Level  
 2 events from 2 CDMs: 1 monitor, 1 ignore.
 2 of 2 events rest on assumed covariances (COVARIANCE_METHOD = DEFAULT), not orbit determination.
 3befe6f1305d: monitor (latest Pc 7.38e-06 is yellow, 2.50 d before TCA; trend undetermined)
-  diagnostic: 2-D Pc assumptions questionable: the encounter lasts about 2.51e+03 s, 2.9% of the primary's orbital period (limit 1%); a 3-D Pc may differ
+  diagnostic: 2-D Pc assumptions questionable: the encounter lasts about 2515 s, 2.9% of the primary's orbital period (limit 1%); a 3-D Pc may differ
   diagnostic: the covariances of primary (44476) and secondary (55841) are known only in position (zero velocity block): the 3-D methods need the velocity uncertainty, so the 2-D Pc is used
 """)
 
@@ -67,7 +67,7 @@ Event         TCA (UTC)         Objects        Miss (m)  CDMs        Pc  Level  
 2 of 2 events rest on assumed covariances (COVARIANCE_METHOD = DEFAULT), not orbit determination.
 2a85ed50c4e6: maneuver (latest Pc 4.25e-02 is red, 0.82 d before TCA; trend undetermined; within the decision point (2.00 d before TCA))
 3befe6f1305d: prepare maneuver (latest Pc 1.73e-02 is red, 2.50 d before TCA; trend undetermined; before the decision point (2.00 d before TCA): prepare a maneuver)
-  diagnostic: 2-D Pc assumptions questionable: the encounter lasts about 3.5e+03 s, 4.1% of the primary's orbital period (limit 1%); a 3-D Pc may differ
+  diagnostic: 2-D Pc assumptions questionable: the encounter lasts about 3500 s, 4.1% of the primary's orbital period (limit 1%); a 3-D Pc may differ
   diagnostic: the covariances of primary (44476) and secondary (55841) are known only in position (zero velocity block): the 3-D methods need the velocity uncertainty, so the 2-D Pc is used
 At least one event needs a maneuver (exit status 3).
 """)
@@ -169,16 +169,16 @@ def test_assess_refuses_a_wrong_command_line(
     assert expected in result.stderr
 
 
-def test_the_method_option_offers_every_pc_method() -> None:
-    # PcMethod is built from keepout.pc's names for Typer, which needs an enum.
-    assert [m.value for m in PcMethod] == ["auto", *get_args(Method)]
-    assert set(get_args(Method)) == set(METHODS)
-    assert [method_choice(m.value) for m in PcMethod] == list(PcMethod)
+def test_every_pc_method_has_a_name_and_a_description() -> None:
+    assert ("auto", *METHOD_NAMES) == METHOD_CHOICES
+    assert set(METHOD_NAMES) == set(METHODS)
 
 
-def test_a_name_that_is_no_pc_method_is_refused() -> None:
-    with pytest.raises(ValueError, match="unknown Pc method 'best'"):
-        method_choice("best")
+def test_a_name_that_is_no_pc_method_is_a_usage_error(tmp_path: Path) -> None:
+    path = write(tmp_path, "green.kvn", green())
+    result = keepout("assess", str(path), "--method", "best")
+    assert result.exit_code == ExitCode.USAGE
+    assert "'best' is not one of 'auto'" in result.stderr
 
 
 def with_velocity_of_object1(text: str) -> str:

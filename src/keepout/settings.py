@@ -1,32 +1,15 @@
 """An operator's settings: how Pc is computed, risk thresholds and the
-manoeuvre target, read from a TOML file (the tables and keys of
-:data:`SETTINGS_KEYS`).
+manoeuvre target, read from a TOML file.
 
-A file with every key:
+:func:`load_settings` reads a file into :class:`Settings`. Every key of the
+file (:data:`SETTINGS_KEYS`) is optional; a missing one takes the library's
+default. No other key is allowed, so a typo is an error, not a silent
+default. :func:`settings_to_data` and :func:`settings_from_data` turn
+settings into a file's tables (:class:`SettingsData`) and back, to store
+them, say, as JSON. :func:`observation_arguments` and :func:`plan_arguments`
+give the arguments the settings hold for a Pc and for a plan.
 
-```toml
-[pc]
-method = "foster"     # a Pc method, or "auto" (the default)
-policy = "repair"     # an invalid covariance: "repair" it, or "raise"
-hbr_m = 20.0          # combined hard-body radius [m]; else the CDMs' HBR
-
-[risk]
-green_below = 1e-7    # Pc below which an event is green
-red_from = 1e-4       # Pc from which an event is red
-
-[maneuver]
-target_pc = 1e-5      # Pc a burn must take the event below
-```
-
-Every key is optional; a missing one takes the library's default (the
-values above but ``method = "auto"`` and no ``hbr_m``). No other key is
-allowed, so a typo is an error, not a silent default.
-:func:`load_settings` raises :class:`~keepout.errors.SettingsError` naming
-the file and the key at fault. :func:`settings_to_data` and
-:func:`settings_from_data` turn settings into a settings file's tables
-(:class:`SettingsData`) and back, to store them, say, as JSON.
-:func:`plan_arguments` gives the arguments of
-:func:`~keepout.maneuver.plan_event` that settings hold.
+The guide, with a file of every key: ``docs/cli.md`` ("Settings").
 """
 
 from __future__ import annotations
@@ -225,11 +208,6 @@ def observation_arguments(settings: Settings) -> ObservationArguments:
     ----------
     settings
         The operator's settings.
-
-    Returns
-    -------
-    ObservationArguments
-        The keyword arguments, by name.
     """
     return {
         "compute": settings.compute,
@@ -246,17 +224,10 @@ def plan_arguments(settings: Settings) -> PlanArguments:
     ----------
     settings
         The operator's settings.
-
-    Returns
-    -------
-    PlanArguments
-        The keyword arguments, by name.
     """
     return {
+        **observation_arguments(settings),
         "target_pc": settings.target_pc,
-        "compute": settings.compute,
-        "policy": settings.policy,
-        "combined_hard_body_radius": settings.combined_hard_body_radius,
         "thresholds": settings.thresholds,
     }
 
@@ -377,11 +348,6 @@ def settings_from_data(data: Mapping[str, object]) -> Settings:
         The tables of :data:`SETTINGS_KEYS`, as :func:`tomllib.loads` or
         :func:`settings_to_data` gives them.
 
-    Returns
-    -------
-    Settings
-        The settings.
-
     Raises
     ------
     SettingsError
@@ -425,9 +391,8 @@ def settings_from_data(data: Mapping[str, object]) -> Settings:
     return Settings(**fields)
 
 
-def load_settings(path: Path) -> Settings:
-    """The settings of a settings file (UTF-8 TOML; see the module's
-    description).
+def load_settings(path: str | Path) -> Settings:
+    """The settings of a settings file (UTF-8 TOML).
 
     Parameters
     ----------
@@ -454,7 +419,7 @@ def load_settings(path: Path) -> Settings:
     ```python
     from keepout.settings import load_settings
 
-    settings = load_settings("settings.toml")  # the file of the module's example
+    settings = load_settings("settings.toml")  # the file in docs/cli.md, "Settings"
     print(settings.compute.method, settings.combined_hard_body_radius)
     # foster 20.0
     print(settings.thresholds.red_from, settings.target_pc)

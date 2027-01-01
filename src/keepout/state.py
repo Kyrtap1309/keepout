@@ -42,11 +42,6 @@ def as_ref_frame(name: str | None) -> RefFrame:
     name
         Frame name, e.g. a CDM ``REF_FRAME`` value; ``None`` if absent.
 
-    Returns
-    -------
-    RefFrame
-        The frame.
-
     Raises
     ------
     UnsupportedFrame
@@ -95,7 +90,7 @@ class StateVector:
 
 
 def require_frame(state: StateVector, frame: RefFrame, what: str) -> None:
-    """Raise :class:`GeometryError` unless ``state`` is in ``frame``.
+    """A check that ``state`` is in ``frame``.
 
     Parameters
     ----------

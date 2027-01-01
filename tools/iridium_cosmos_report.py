@@ -27,12 +27,14 @@ from astropy.time import Time
 from generated import (
     REPO,
     REPORTS,
+    ThresholdSettings,
     generated_notice,
     minute_text,
     relative,
     report_files,
     report_parser,
     significant,
+    summary_markers,
     table,
     threshold_settings,
     threshold_text,
@@ -41,15 +43,13 @@ from generated import (
 )
 from maneuver_heatmap import DPI, FACECOLOR, heatmap_figure
 from matplotlib.figure import Figure
+from trend_chart import trend_chart
 
 from keepout._text import pc_text, plural
 from keepout.figures import (
-    DECISION_POINT_COLOUR,
-    FIT_COLOUR,
     INK_COLOUR,
     MUTED_COLOUR,
     RISK_COLOURS,
-    THRESHOLD_LABELS,
     grid_figure,
     trend_figure,
 )
@@ -65,6 +65,9 @@ from keepout.units import DAY, HOUR, KM
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+    from matplotlib.axes import Axes
+
+    from keepout._types import FloatArray
     from keepout.events import ConjunctionEvent
     from keepout.omm import Omm
 
@@ -74,8 +77,7 @@ IMAGES: Final = REPO / "docs/img/iridium-cosmos"
 TREND: Final = "trend.svg"
 RANK: Final = "rank.svg"
 HEATMAP: Final = "heatmap.svg"
-START: Final = "<!-- iridium-cosmos-summary:start -->"
-END: Final = "<!-- iridium-cosmos-summary:end -->"
+START, END = summary_markers("iridium-cosmos")
 
 DIGITS: Final = 3
 """Significant digits of the probabilities written: the last digits of a
@@ -112,7 +114,7 @@ CELESTRAK_EVENT: Final = "https://celestrak.org/events/collision/"
 """CelesTrak's page on the collision."""
 
 
-class Settings(TypedDict):
+class Settings(ThresholdSettings):
     """What the report was computed with."""
 
     tca_reference: str
@@ -126,9 +128,6 @@ class Settings(TypedDict):
     designators_blanked: int
     unreadable_sets: int
     unreadable_objects: int
-    green_below: float
-    red_from: float
-    basis: str
     maneuver_target: float
     burn_earliest_hours: float
     burn_latest_hours: float
@@ -379,7 +378,6 @@ def summarise() -> tuple[Summary, study.Maneuver, Assessment]:
     maneuver = study.maneuver(event, excerpt, excerpt_manifest["selection"])
     retrieved = snapshot.read_manifest(snapshot.DATA)["download"]["retrieved"]
     start = Time(retrieved.removesuffix("Z"), scale="utc")
-    thresholds = threshold_settings(DEFAULT_THRESHOLDS)
     unreadable = bulk["counts"]["unreadable"]
     window = study.TCA_REFERENCE - iridium_cosmos_data.WINDOW_START
     summary: Summary = {
@@ -395,9 +393,7 @@ def summarise() -> tuple[Summary, study.Maneuver, Assessment]:
             "designators_blanked": len(bulk["counts"]["designators_blanked"]),
             "unreadable_sets": len(unreadable),
             "unreadable_objects": len({item["catalog_number"] for item in unreadable}),
-            "green_below": thresholds["green_below"],
-            "red_from": thresholds["red_from"],
-            "basis": thresholds["basis"],
+            **threshold_settings(DEFAULT_THRESHOLDS),
             "maneuver_target": study.MANEUVER_TARGET,
             "burn_earliest_hours": study.BURN_GRID.earliest_lead / HOUR,
             "burn_latest_hours": study.BURN_GRID.latest_lead / HOUR,
@@ -1001,55 +997,42 @@ def render_summary(summary: Summary, page: str, images: str) -> str:
 def trend_plot(assessment: Assessment, summary: Summary) -> Figure:
     """The CDMs' Pc against days to TCA, with Frisbee's maximum Pc."""
     figure = trend_figure(assessment)
-    days = figure.hours_to_tca * HOUR / DAY
-    drawing = Figure(figsize=(8.5, 3.8))
-    axes = drawing.subplots()
-    axes.plot(days, figure.pc, color=FIT_COLOUR, linewidth=1.0, zorder=1)
-    axes.scatter(
-        days,
-        figure.pc,
-        s=36,
-        zorder=2,
-        c=[RISK_COLOURS[level] for level in figure.levels],
-        edgecolors=INK_COLOUR,
-        linewidths=0.5,
-    )
     found = _found(summary)
     frisbee = [row["frisbee"] or 0.0 for row in found]
     tca = summary["settings"]["tca_reference"]
     bound_days = [_hours(row["created"], tca) / 24 for row in found]
-    axes.plot(
-        bound_days,
-        frisbee,
-        color=MUTED_COLOUR,
-        linewidth=1.0,
-        linestyle="-",
-        marker=".",
-        label="max Pc (Frisbee)",
-    )
-    for value, level in reversed(figure.thresholds):
-        axes.axhline(
-            value,
-            color=RISK_COLOURS[level],
-            linestyle="--",
-            label=f"{THRESHOLD_LABELS[level]} {value:.0e}",
+
+    def draw(axes: Axes, days: FloatArray) -> None:
+        axes.scatter(
+            days,
+            figure.pc,
+            s=36,
+            zorder=2,
+            c=[RISK_COLOURS[level] for level in figure.levels],
+            edgecolors=INK_COLOUR,
+            linewidths=0.5,
         )
-    axes.axvline(
-        DEFAULT_DECISION_CONFIG.decision_point / DAY,
-        color=DECISION_POINT_COLOUR,
-        linestyle=":",
-        label="decision point",
+        axes.plot(
+            bound_days,
+            frisbee,
+            color=MUTED_COLOUR,
+            linewidth=1.0,
+            linestyle="-",
+            marker=".",
+            label="max Pc (Frisbee)",
+        )
+        axes.set_ylim(1e-8, 1e-3)
+        axes.set_xlim(summary["settings"]["series_days"] * 1.03, 0.0)
+        axes.set_xlabel("days to the collision")
+        axes.set_ylabel("Pc (assumed covariance)")
+        axes.set_title("Iridium 33 vs Cosmos 2251: synthetic CDMs from public TLEs")
+
+    return trend_chart(
+        figure,
+        draw,
+        decision_point=DEFAULT_DECISION_CONFIG.decision_point,
+        height=3.8,
     )
-    axes.set_yscale("log")
-    axes.set_ylim(1e-8, 1e-3)
-    axes.set_xlim(summary["settings"]["series_days"] * 1.03, 0.0)
-    axes.set_xlabel("days to the collision")
-    axes.set_ylabel("Pc (assumed covariance)")
-    axes.set_title("Iridium 33 vs Cosmos 2251: synthetic CDMs from public TLEs")
-    axes.legend(loc="upper left", bbox_to_anchor=(1.01, 1.0), fontsize="small")
-    axes.grid(visible=True, which="major", alpha=0.3)
-    drawing.tight_layout()
-    return drawing
 
 
 def rank_plot(summary: Summary) -> Figure:

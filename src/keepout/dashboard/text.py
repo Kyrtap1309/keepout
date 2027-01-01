@@ -1,5 +1,5 @@
 """Words of the dashboard's pages: how far a TCA is, a Pc or why there is
-none, an event's risk in words, the notes of a plan, and text from data
+none, an event's risk in words, and text from data
 (CDMs, file names, the query) put in Markdown verbatim.
 
 The pages' own words spell "manoeuvre" (:func:`british`); the names keepout
@@ -13,13 +13,10 @@ import re
 from typing import TYPE_CHECKING, Final
 
 from keepout._text import PC_FAILED
-from keepout.maneuver import BurnDirection
 from keepout.risk import RiskLevel
 from keepout.units import DAY, HOUR, MINUTE, elapsed_seconds
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
-
     from astropy.time import Time
 
     from keepout.risk import Action, Assessment
@@ -36,7 +33,6 @@ __all__ = [
     "british",
     "countdown",
     "literal",
-    "merged_notes",
     "risk_text",
     "unrated",
 ]
@@ -131,29 +127,6 @@ def assessment_text(assessment: Assessment | None) -> str:
     if assessment.level is None:
         return unrated(assessment)
     return risk_text(assessment.level, assessment.decision.action)
-
-
-def merged_notes(notes: Sequence[str]) -> list[str]:
-    """A plan's notes, each said once: a note of the baseline and of burns
-    (``prograde: ...``) becomes one, naming them, ``... (baseline,
-    prograde)``."""
-    directions = {str(direction) for direction in BurnDirection}
-    sources: dict[str, list[str]] = {}
-    for note in notes:
-        head, colon, rest = note.partition(": ")
-        if colon and head in directions:
-            sources.setdefault(rest, []).append(head)
-        else:
-            sources.setdefault(note, []).append("baseline")
-    merged: list[str] = []
-    for note, of in sources.items():
-        if of == ["baseline"]:
-            merged.append(note)
-        elif len(of) == 1:
-            merged.append(f"{of[0]}: {note}")
-        else:
-            merged.append(f"{note} ({', '.join(of)})")
-    return merged
 
 
 def unrated(assessment: Assessment) -> str:

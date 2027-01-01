@@ -20,6 +20,7 @@ from builders import (
     SMALL_GRID,
     approx,
     crossing_conjunction,
+    known,
 )
 from faults import (
     auto_hall_integration,
@@ -87,6 +88,28 @@ SIGMA: Final = CROSSING_SIGMA
 MISS: Final = CROSSING_MISS
 """Radial miss of :func:`crossing_conjunction` [m]."""
 FOSTER: Final = computation("foster")
+
+
+@dataclass(frozen=True, eq=False)
+class Noting(PcComputation):
+    """Foster's Pc with a note every run shares, and one of its own for a
+    burnt conjunction (one not at :data:`MISS`)."""
+
+    @override
+    def __call__(self, conjunction: Conjunction) -> PcResult:
+        result = compute_pc(conjunction, "foster")
+        miss = conjunction.miss_distance
+        note = () if miss == pytest.approx(MISS) else (f"burnt {miss:.0f}",)
+        return dataclasses.replace(result, diagnostics=("shared", *note))
+
+
+def without_closest_approach(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No burn has a closest approach to trust, from now on."""
+
+    def no_minimum(r: FloatArray, *_: object, **__: object) -> FloatArray:
+        return np.full(r.shape[:-1], np.nan)
+
+    monkeypatch.setattr(planner, "closest_approach_shift", no_minimum)
 
 
 def direction(angle: float) -> FloatArray:
@@ -221,10 +244,7 @@ def test_baseline_reproduces_the_cdm_pc(plan: ManeuverPlan) -> None:
 
 def test_baseline_applies_no_shift(monkeypatch: pytest.MonkeyPatch) -> None:
     # The CDM's own conjunction: closest_approach_shift has no say in it.
-    def no_minimum(r: FloatArray, *_: object, **__: object) -> FloatArray:
-        return np.full(r.shape[:-1], np.nan)
-
-    monkeypatch.setattr(planner, "closest_approach_shift", no_minimum)
+    without_closest_approach(monkeypatch)
     plan = plan_maneuver(leo_event(), grid=SMALL_GRID)
     assert plan.baseline.pc == approx(compute_pc(plan.conjunction).value, rel=1e-6)
 
@@ -263,8 +283,7 @@ def test_a_context_is_the_plan_without_its_grid(plan: ManeuverPlan) -> None:
     )
     assert plan.notes[: len(alone.notes)] == alone.notes
     assert not any("cells" in note for note in alone.notes)
-    option = plan.prograde
-    assert option is not None
+    option = known(plan.prograde)
     evaluated = evaluate_burn(alone, burn_lead=option.burn_lead, delta_v=option.delta_v)
     assert evaluated == evaluate_burn(
         plan, burn_lead=option.burn_lead, delta_v=option.delta_v
@@ -279,8 +298,6 @@ def test_a_context_accepts_a_cdm_inside_the_burn_window() -> None:
 
 
 def test_options_are_named_by_direction(plan: ManeuverPlan) -> None:
-    assert plan.prograde is not None
-    assert plan.retrograde is not None
     assert plan.options == (plan.prograde, plan.retrograde)
     for direction in BurnDirection:
         option = plan.option(direction)
@@ -303,8 +320,7 @@ def test_burn_window_starts_at_the_decision_point() -> None:
 def test_step_is_an_eighth_of_the_period() -> None:
     grid = BurnGrid(earliest_lead=8 * HOUR, delta_v_per_direction=2)
     plan = plan_maneuver(leo_event(), grid=grid)
-    period = orbital_period(plan.conjunction.primary.state)
-    assert period is not None
+    period = known(orbital_period(plan.conjunction.primary.state))
     assert len(plan.burn_leads) > 2
     assert np.diff(plan.burn_leads) == pytest.approx(-period / 8.0)
 
@@ -336,8 +352,7 @@ def test_minimum_option_per_direction(plan: ManeuverPlan) -> None:
 
 
 def test_ties_prefer_the_later_burn(plan: ManeuverPlan) -> None:
-    assert plan.prograde is not None
-    row, column = cell(plan, plan.prograde)
+    row, column = cell(plan, known(plan.prograde))
     safe = np.flatnonzero(plan.pc[:, column] < plan.target_pc)
     assert len(safe) > 1, "no tie to break"
     assert row == safe.max()
@@ -357,16 +372,12 @@ def test_option_confirmed_by_event_method(plan: ManeuverPlan) -> None:
     # Calls: 1 is the baseline, 2 the first prograde candidate.
     compute = Scripted("foster", refused=frozenset({2}))
     confirmed = plan_maneuver(leo_event(), grid=SMALL_GRID, compute=compute)
-    assert plan.prograde is not None
-    assert confirmed.prograde is not None
-    row, column = cell(plan, plan.prograde)
+    row, column = cell(plan, known(plan.prograde))
     later = plan.pc[:row, column] < plan.target_pc
     assert later.any(), "the second candidate is not in the same column"
-    assert confirmed.prograde.delta_v == plan.prograde.delta_v
-    assert confirmed.prograde.burn_lead > plan.prograde.burn_lead
-    assert confirmed.retrograde is not None
-    assert plan.retrograde is not None
-    assert confirmed.retrograde.burn_lead == plan.retrograde.burn_lead
+    assert known(confirmed.prograde).delta_v == known(plan.prograde).delta_v
+    assert known(confirmed.prograde).burn_lead > known(plan.prograde).burn_lead
+    assert known(confirmed.retrograde).burn_lead == known(plan.retrograde).burn_lead
     assert (
         sum("refused" in note and "prograde" in note for note in confirmed.notes) == 1
     )
@@ -375,9 +386,8 @@ def test_option_confirmed_by_event_method(plan: ManeuverPlan) -> None:
 def test_confirmation_keeps_the_grid_cell_conjunction(plan: ManeuverPlan) -> None:
     compute = Scripted("foster", refused=frozenset())
     plan_maneuver(leo_event(), grid=SMALL_GRID, compute=compute)
-    assert plan.prograde is not None
     assert compute.seen[1].miss_distance == pytest.approx(
-        plan.prograde.range_at_tca, rel=1e-9
+        known(plan.prograde).range_at_tca, rel=1e-9
     )
     assert compute.seen[1].tca != compute.seen[0].tca
 
@@ -420,9 +430,7 @@ def test_a_search_that_ends_early_does_not_claim_untested_candidates() -> None:
 def test_a_failed_confirmation_moves_to_the_next_candidate(plan: ManeuverPlan) -> None:
     compute = Scripted("foster", refused=frozenset(), raising=frozenset({2}))
     confirmed = plan_maneuver(leo_event(), grid=SMALL_GRID, compute=compute)
-    assert plan.prograde is not None
-    assert confirmed.prograde is not None
-    assert confirmed.prograde.burn_lead > plan.prograde.burn_lead
+    assert known(confirmed.prograde).burn_lead > known(plan.prograde).burn_lead
     assert any("prograde" in note and "failed" in note for note in confirmed.notes)
 
 
@@ -454,8 +462,7 @@ def test_conservative_basis_decides_on_the_upper_end() -> None:
         compute=Wide("foster"),
         thresholds=Thresholds(basis="estimate"),
     )
-    assert loose.prograde is not None
-    assert loose.prograde.method == "montecarlo"
+    assert known(loose.prograde).method == "montecarlo"
 
 
 @pytest.mark.slow
@@ -478,17 +485,15 @@ def test_auto_fallback_keeps_its_seed_and_cap_in_confirmation(
     confirmed = [options for method, options in runs if method == "montecarlo"]
     assert confirmed, "no confirmation ran"
     assert all(options == expected for options in confirmed)
-    assert first.prograde is not None
-    assert first.prograde.method == "montecarlo"
+    option = known(first.prograde)
+    assert option.method == "montecarlo"
 
     runs.clear()
-    evaluated = evaluate_burn(
-        first, burn_lead=first.prograde.burn_lead, delta_v=first.prograde.delta_v
-    )
+    evaluated = evaluate_burn(first, burn_lead=option.burn_lead, delta_v=option.delta_v)
     assert runs == [("montecarlo", expected)]
     # One burn integrates apart from the grid, by under a micrometre here: the
     # same seed then gives the same Pc, up to a sample crossing the radius.
-    assert evaluated.pc == pytest.approx(first.prograde.pc, rel=0.05)
+    assert evaluated.pc == pytest.approx(option.pc, rel=0.05)
 
 
 def test_explicit_options_are_what_confirms_and_evaluates(
@@ -507,16 +512,14 @@ def test_explicit_options_are_what_confirms_and_evaluates(
     compute = Counted("foster", {"rtol": 1e-6})
     plan = plan_maneuver(leo_event(), grid=SMALL_GRID, compute=compute)
     assert plan.confirmation is compute
-    assert plan.prograde is not None
     # The baseline and a confirmation per direction at least; the grid's own
     # Foster runs take the defaults.
     expected: tuple[str, dict[str, object]] = ("foster", {"rtol": 1e-6})
     assert len(compute.calls) >= 3
     assert runs.count(expected) == len(compute.calls)
     runs.clear()
-    evaluate_burn(
-        plan, burn_lead=plan.prograde.burn_lead, delta_v=plan.prograde.delta_v
-    )
+    option = known(plan.prograde)
+    evaluate_burn(plan, burn_lead=option.burn_lead, delta_v=option.delta_v)
     assert runs == [expected]
 
 
@@ -529,12 +532,10 @@ def test_a_hall3d_failure_on_a_candidate_falls_back_to_monte_carlo(
     event = event_of(as_cdm(slow_conjunction()))
     plan = plan_maneuver(event, target_pc=1e-3, grid=SMALL_GRID)
     assert plan.baseline.method == "hall3d"
-    fallback = plan.confirmation.fallback
-    assert fallback is not None
+    fallback = known(plan.confirmation.fallback)
     assert fallback.method == "montecarlo"
     assert fallback.options == {"max_samples": cap, "seed": AUTO_MC_SEED}
-    option = plan.option(BurnDirection.PROGRADE)
-    assert option is not None
+    option = known(plan.option(BurnDirection.PROGRADE))
     assert option.method == "montecarlo"
     expected = "hall3d failed (Nc is not finite); montecarlo used instead"
     assert expected in option.notes
@@ -554,8 +555,8 @@ def test_an_explicit_hall3d_gets_no_fallback(monkeypatch: pytest.MonkeyPatch) ->
     plan = plan_maneuver(event, grid=SMALL_GRID, compute=computation("hall3d"))
     assert plan.confirmation.fallback is None
     assert "montecarlo" not in spy.runs
-    assert plan.prograde is not None
-    assert plan.prograde.method == "hall3d"
+    option = known(plan.prograde)
+    assert option.method == "hall3d"
     assert not any("used instead" in note for note in plan.notes)
     assert any(
         note.startswith("prograde: ") and "failed on 1" in note for note in plan.notes
@@ -563,9 +564,7 @@ def test_an_explicit_hall3d_gets_no_fallback(monkeypatch: pytest.MonkeyPatch) ->
 
     spy.armed = True
     with pytest.raises(PcConvergenceError, match="Nc is not finite"):
-        evaluate_burn(
-            plan, burn_lead=plan.prograde.burn_lead, delta_v=plan.prograde.delta_v
-        )
+        evaluate_burn(plan, burn_lead=option.burn_lead, delta_v=option.delta_v)
 
 
 def test_a_foster_baseline_gets_no_fallback(plan: ManeuverPlan) -> None:
@@ -574,20 +573,10 @@ def test_a_foster_baseline_gets_no_fallback(plan: ManeuverPlan) -> None:
 
 
 def test_evaluate_burn_returns_the_burns_own_diagnostics() -> None:
-    @dataclass(frozen=True, eq=False)
-    class Noting(PcComputation):
-        @override
-        def __call__(self, conjunction: Conjunction) -> PcResult:
-            result = compute_pc(conjunction, "foster")
-            miss = conjunction.miss_distance
-            note = () if miss == pytest.approx(MISS) else (f"burnt {miss:.0f}",)
-            return dataclasses.replace(result, diagnostics=("shared", *note))
-
     plan = plan_maneuver(leo_event(), grid=SMALL_GRID, compute=Noting("foster"))
     assert "shared" in plan.notes
     assert plan.baseline.notes == ()
-    option = plan.prograde
-    assert option is not None
+    option = known(plan.prograde)
     assert option.notes == (f"burnt {option.range_at_tca:.0f}",)
     evaluated = evaluate_burn(plan, burn_lead=option.burn_lead, delta_v=option.delta_v)
     assert evaluated.notes == (f"burnt {evaluated.range_at_tca:.0f}",)
@@ -783,8 +772,7 @@ def test_evaluate_burn_refuses_a_burn_into_the_surface(plan: ManeuverPlan) -> No
 
 
 def test_evaluate_burn_matches_the_grid_cell(plan: ManeuverPlan) -> None:
-    option = plan.prograde
-    assert option is not None
+    option = known(plan.prograde)
     row, column = cell(plan, option)
     evaluated = evaluate_burn(plan, burn_lead=option.burn_lead, delta_v=option.delta_v)
     assert evaluated.burn_lead == option.burn_lead
@@ -800,8 +788,7 @@ def test_evaluate_burn_matches_the_grid_cell(plan: ManeuverPlan) -> None:
 def test_evaluate_burn_keeps_the_force_of_the_plan() -> None:
     event = event_of(with_drag(as_cdm(crossing_conjunction())))
     plan = plan_maneuver(event, grid=SMALL_GRID)
-    option = plan.prograde
-    assert option is not None
+    option = known(plan.prograde)
     evaluated = evaluate_burn(plan, burn_lead=option.burn_lead, delta_v=option.delta_v)
     assert evaluated.pc == approx(option.pc, rel=1e-3)
 
@@ -876,9 +863,8 @@ def test_slow_encounter_cells_are_nan_and_noted() -> None:
 def test_a_slow_encounter_is_confirmed_by_its_own_method() -> None:
     plan = plan_maneuver(event_of(as_cdm(slow_conjunction())), grid=SMALL_GRID)
     assert plan.baseline.method == "hall3d"
-    assert plan.prograde is not None
-    assert plan.prograde.method == "hall3d"
-    assert plan.prograde.meets_target
+    assert known(plan.prograde).method == "hall3d"
+    assert known(plan.prograde).meets_target
 
 
 def test_fast_encounter_has_no_slow_note_and_no_empty_cells(plan: ManeuverPlan) -> None:
@@ -890,10 +876,7 @@ def test_fast_encounter_has_no_slow_note_and_no_empty_cells(plan: ManeuverPlan) 
 def test_a_cell_without_a_minimum_is_never_an_option(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    def no_minimum(r: FloatArray, *_: object, **__: object) -> FloatArray:
-        return np.full(r.shape[:-1], np.nan)
-
-    monkeypatch.setattr(planner, "closest_approach_shift", no_minimum)
+    without_closest_approach(monkeypatch)
     plan = plan_maneuver(leo_event(), grid=SMALL_GRID)
     assert np.isnan(plan.pc).all()
     assert plan.prograde is None
@@ -942,28 +925,16 @@ def test_a_synthetic_cdm_is_planned_and_says_what_it_rests_on() -> None:
     assert plan.baseline.method == "foster"
     assert sum("assumed covariance" in note for note in plan.notes) == 1
     assert any("only in position" in note for note in plan.notes)
-    option = plan.prograde
-    assert option is not None
+    option = known(plan.prograde)
     assert option.method == "foster"
     evaluated = evaluate_burn(plan, burn_lead=option.burn_lead, delta_v=option.delta_v)
     assert evaluated.pc == approx(option.pc, rel=1e-3)
 
 
 def test_a_chosen_option_adds_its_own_diagnostics() -> None:
-    @dataclass(frozen=True, eq=False)
-    class Noting(PcComputation):
-        @override
-        def __call__(self, conjunction: Conjunction) -> PcResult:
-            result = compute_pc(conjunction, "foster")
-            miss = conjunction.miss_distance
-            note = () if miss == pytest.approx(MISS) else (f"burnt {miss:.0f}",)
-            return dataclasses.replace(result, diagnostics=("shared", *note))
-
     plan = plan_maneuver(leo_event(), grid=SMALL_GRID, compute=Noting("foster"))
-    assert plan.prograde is not None
-    assert plan.retrograde is not None
-    assert f"prograde: burnt {plan.prograde.range_at_tca:.0f}" in plan.notes
-    assert f"retrograde: burnt {plan.retrograde.range_at_tca:.0f}" in plan.notes
+    assert f"prograde: burnt {known(plan.prograde).range_at_tca:.0f}" in plan.notes
+    assert f"retrograde: burnt {known(plan.retrograde).range_at_tca:.0f}" in plan.notes
     assert plan.notes.count("shared") == 1
     assert not any(note.endswith(": shared") for note in plan.notes)
 

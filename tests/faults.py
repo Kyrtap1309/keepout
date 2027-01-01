@@ -360,6 +360,15 @@ def recorded_runs(monkeypatch: pytest.MonkeyPatch) -> list[Run]:
     return runs
 
 
+def pc_runs_raising(monkeypatch: pytest.MonkeyPatch, error: Exception) -> None:
+    """Every Pc run from now on raises ``error``."""
+
+    def broken(*_: object) -> PcResult:
+        raise error
+
+    monkeypatch.setattr(api_module, "_compute", broken)
+
+
 @dataclass
 class HallFails:
     """The Pc runs, but the next ``hall3d`` run raises after ``skip`` of them

@@ -188,6 +188,12 @@ def read_timings(path: Path, shape: type[_T]) -> _T | None:
     return _checked(timings, shape, f"the timings of {path}")
 
 
+def summary_markers(stem: str) -> tuple[str, str]:
+    """The start and end markers of the summary block of the report named
+    ``stem`` (:func:`replace_block`)."""
+    return f"<!-- {stem}-summary:start -->", f"<!-- {stem}-summary:end -->"
+
+
 def replace_block(text: str, start: str, end: str, block: str) -> str:
     """``text`` with ``block`` between its ``start`` and ``end`` markers.
 

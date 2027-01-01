@@ -3,6 +3,7 @@ import math
 
 import pytest
 from builders import CDM_DATA
+from faults import pc_runs_raising
 from risk_builders import b1_cdm
 
 import keepout.cdm
@@ -18,7 +19,7 @@ from keepout.events import (
     time_to_tca,
     without_hard_body_radius,
 )
-from keepout.pc import MethodChoice, api, computation
+from keepout.pc import MethodChoice, computation
 from keepout.risk import Action, assess
 from keepout.units import DAY
 
@@ -161,10 +162,7 @@ def test_a_failed_cdm_is_kept_with_its_error(
     monkeypatch: pytest.MonkeyPatch, method: MethodChoice, source: str
 ) -> None:
     # A failure is labelled by the method asked for, since none gave a value.
-    def stuck(*_: object) -> keepout.PcResult:
-        raise PcConvergenceError("rate not computable")
-
-    monkeypatch.setattr(api, "_compute", stuck)
+    pc_runs_raising(monkeypatch, PcConvergenceError("rate not computable"))
     (seen,) = ConjunctionEvent("E", (b1_cdm(),)).observations(
         compute=computation(method), combined_hard_body_radius=HBR
     )
@@ -180,10 +178,7 @@ def test_a_failed_cdm_is_kept_with_its_error(
 def test_a_missing_hbr_is_reported_before_any_computation(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    def refuse(*_: object) -> keepout.PcResult:
-        raise AssertionError("computed")
-
-    monkeypatch.setattr(api, "_compute", refuse)
+    pc_runs_raising(monkeypatch, AssertionError("computed"))
     event = ConjunctionEvent("E", (b1_cdm("A"), b1_cdm("B")))
     with pytest.raises(
         ValueError, match="CDM A gives no HBR for OBJECT1 and OBJECT2; CDM B gives none"

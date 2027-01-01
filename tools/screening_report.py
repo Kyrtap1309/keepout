@@ -44,6 +44,7 @@ from generated import (
     report_files,
     report_parser,
     significant,
+    summary_markers,
     table,
     write_or_check,
 )
@@ -70,8 +71,7 @@ if TYPE_CHECKING:
     from keepout.omm import Omm
 
 PAGE: Final = REPO / "docs/screening-socrates.md"
-START: Final = "<!-- screening-socrates-summary:start -->"
-END: Final = "<!-- screening-socrates-summary:end -->"
+START, END = summary_markers("screening-socrates")
 TOOL: Final = "tools/screening_report.py"
 
 FAST: Final = snapshot.FAST

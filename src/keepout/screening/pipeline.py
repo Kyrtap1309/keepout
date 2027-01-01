@@ -1,66 +1,28 @@
 """Screening: every close approach of some primaries with a catalog over a window.
 
-:func:`screen` takes the primaries' and the catalog's element sets (OMM, SGP4
-theory) and a window, and returns a
-:class:`~keepout.screening.result.ScreeningResult`:
+:func:`screen` chooses the element set of each object, drops the pairs the
+apogee/perigee filter rules out (:mod:`keepout.screening.filters`), searches
+the others (:class:`~keepout.screening.tca.ApproachSearch`) and gives the
+minima as :class:`~keepout.screening.result.CloseApproach` in GCRF.
+:func:`prepare_catalog` does the catalog's share once, for several sets of
+primaries.
 
-1. **Element sets.** An element set is left out when the window ends more
-   than ``max_age`` after its epoch (stale) or starts more than ``max_lead``
-   before it. Of the other element sets of one object, the newest is
-   screened (exact copies are one, as in :func:`keepout.omm.deduplicate`):
-   an object whose newest set is too far ahead is screened with an older
-   one. An element set is also left out when SGP4 cannot be initialised
-   with it, or (a primary) when the volume rule refuses it (raises a
-   :class:`~keepout.errors.KeepoutError`).
-2. **Pairs.** Every primary is paired with every catalog object, except
-   itself (the same catalog number); the apogee/perigee filter
-   (:func:`~keepout.screening.filters.apogee_perigee_filter`) drops the pairs
-   whose distances from the Earth's centre keep them out of the primary's
-   volume.
-3. **Search.** :class:`~keepout.screening.tca.ApproachSearch` finds, on a
-   time grid, every local minimum of a pair's range inside the volume, with
-   its TCA. An object for which SGP4 reports an error inside the window is
-   left out, with every minimum it has: its states before the error are not
-   trusted either. (An object the filter rules out of every pair is never
-   propagated, so an error it would have is not seen.)
-4. **Approaches.** The states at each TCA are converted from the
-   propagator's frame (TEME for SGP4) to GCRF
-   (:func:`keepout.frames.frame_to_gcrf`) into a
-   :class:`~keepout.screening.result.CloseApproach`.
+With several workers each part of the catalog is screened in its own
+process. Each minimum depends on its own pair's states only, so the result is
+the same, bit for bit, for any number of workers and any ``max_states``. The
+processes import the main module again: with ``workers`` above 1, a script
+must call :func:`screen` under ``if __name__ == "__main__":``, and a script
+read from standard input (``python -``) cannot.
 
-**After a burn.** ``adjust_primaries`` replaces the primaries' propagator
-after step 1, Element sets: step 2, Pairs, and step 3, Search, see a
-:class:`~keepout.propagation.base.Propagator` only, and an element set still
-names the primary.
-
-**Element age.** The search's guarantee that no minimum is missed assumes
-every acceleration beyond the point mass and J2 stays below
-:data:`~keepout.screening.tca.PERTURBATION` (1 m/s^2). On the public catalog
-of October 2026, SGP4 stays below 0.2 m/s^2 from 3 days before to 38 days
-after each element epoch, with one exception (below); further from the
-epoch some objects leave the bound (from 39 days after, by orders of
-magnitude, and from 18 days before). Hence the defaults :data:`MAX_AGE` (30
-days) and :data:`MAX_LEAD` (3 days). The exception is an object re-entering
-the atmosphere: with its perigee 113 km up, SGP4's drag on it exceeds 1
-m/s^2 from 8 days after its epoch, days before SGP4 fails for it. The
-guarantee does not cover such objects. GP data loses accuracy much sooner
-than this (kilometres within days in low orbits), so a smaller ``max_age``
-may suit an application better.
-
-**Workers.** The catalog is dealt into ``workers`` parts (object ``i`` to
-part ``i mod workers``); each part is initialised, filtered and searched in
-its own process (``spawn``, the same on every platform), and the results are
-merged. Each minimum depends on its own pair's states only, so the result is
-the same, bit for bit, for any number of workers and any ``max_states``.
-The processes import the main module again: with ``workers`` above 1, a
-script must call :func:`screen` under ``if __name__ == "__main__":``, and a
-script read from standard input (``python -``) cannot.
+The guide: ``docs/screening.md`` ("How ``screen`` works"; "Element age" for
+:data:`MAX_AGE` and :data:`MAX_LEAD`).
 """
 
 from __future__ import annotations
 
+from collections import defaultdict
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, NamedTuple
 
 import astropy.units as u
 import numpy as np
@@ -125,7 +87,9 @@ told otherwise; older element sets are stale and left out."""
 MAX_LEAD: Final = 3 * DAY
 """Longest time from the start of the window to a later element epoch [s]
 unless told otherwise. CelesTrak's data hold epochs up to about a day and a
-half after the start of the day they are downloaded on."""
+half after the start of the day they are downloaded on. On the public catalog
+of October 2026 some objects leave the search's bound on accelerations
+(:data:`~keepout.screening.tca.PERTURBATION`) from 18 days before their epoch."""
 
 
 def screen(
@@ -143,7 +107,10 @@ def screen(
 ) -> ScreeningResult:
     """Every close approach of the primaries with the catalog in a window.
 
-    See the module's description for the method.
+    Objects are propagated with SGP4. An object with an SGP4 error inside the
+    window is left out with every approach it has. The method and its guarantee
+    are in "How ``screen`` works" in ``docs/screening.md``. With ``workers``
+    above 1, a script must call this under ``if __name__ == "__main__":``.
 
     Parameters
     ----------
@@ -294,9 +261,9 @@ class PreparedCatalog:
     :func:`prepare_catalog`: the element set of each object chosen and, to
     screen in this process, initialised for SGP4 with its radius bounds.
 
-    Screening several sets of primaries against it (the primary with and
-    without a burn, in :func:`keepout.maneuver.rescreen`) does that work
-    once; each result is the one :func:`screen` gives.
+    Several sets of primaries can be screened against it (in
+    :func:`keepout.maneuver.rescreen`, the primary with and without a burn);
+    each result is the one :func:`screen` gives.
     """
 
     settings: _SearchSettings
@@ -326,12 +293,8 @@ class PreparedCatalog:
 
         Raises
         ------
-        ValueError
-            As :func:`screen`, for ``adjust_primaries``.
-        TypeError
-            As :func:`screen`, for the volume rule.
-        PropagationError
-            If ``adjust_primaries`` raises it.
+        ValueError, TypeError, PropagationError
+            As :func:`screen`.
         """
         settings = self.settings
         current_primaries, duplicate_primaries, out_of_window_primaries = (
@@ -404,61 +367,60 @@ def prepare_catalog(
     )
 
 
+class _ScreenedSets(NamedTuple):
+    """The element sets given of some objects, by what becomes of them."""
+
+    current: tuple[Omm, ...]
+    """The set screened of each object that has one close enough to the
+    window: the newest of those, the first given of a tie."""
+    duplicates: list[SkippedObject]
+    """Every other set of those objects, and the older sets of the others."""
+    out_of_window: list[SkippedObject]
+    """The newest set of each of the others, left out by its epoch."""
+
+
 def _screened_sets(
     omms: Iterable[Omm],
     role: ScreeningRole,
     settings: _SearchSettings,
     max_age: float,
     max_lead: float,
-) -> tuple[tuple[Omm, ...], list[SkippedObject], list[SkippedObject]]:
-    """The element set screened of each object, the newest of those whose
-    epochs are close enough to the window (the first given of a tie); the
-    other sets of the objects screened and the older sets of the others,
-    left out as duplicates; and the newest set of each of the others, left
-    out by its epoch.
+) -> _ScreenedSets:
+    """The element set screened of each object, and the sets left out.
 
     Exact copies are one set (:func:`keepout.omm.deduplicate`).
     """
-    elements = tuple(omms)
-    unique = deduplicate(elements)
-    position: dict[int, int] = {}
-    for index, omm in enumerate(elements):
-        position.setdefault(id(omm), index)
-    distinct = sorted((*unique.kept, *unique.dropped), key=lambda o: position[id(o)])
+    unique = deduplicate(omms)
+    distinct = (*unique.kept, *unique.dropped)
     outside = _outside_window(distinct, role, settings, max_age, max_lead)
-    chosen: dict[int, Omm] = {}
+    # The newest set of each object first, then its others as given.
+    by_number: defaultdict[int, list[Omm]] = defaultdict(list)
     for omm in distinct:
-        best = chosen.get(omm.catalog_number)
-        if id(omm) not in outside and (best is None or omm.epoch > best.epoch):
-            chosen[omm.catalog_number] = omm
-    newest = unique.by_number
+        by_number[omm.catalog_number].append(omm)
+    current: list[Omm] = []
     duplicates: list[SkippedObject] = []
-    for omm in distinct:
-        number = omm.catalog_number
-        used = chosen.get(number)
-        if used is not None and omm is not used:
-            detail = f"the element set of epoch {used.epoch.isot} is used"
-        elif used is None and omm is not newest[number]:
-            detail = (
-                f"the newest element set, of epoch {newest[number].epoch.isot}, "
-                "is left out too"
-            )
+    out_of_window: list[SkippedObject] = []
+    for newest, *older in by_number.values():
+        inside = [omm for omm in (newest, *older) if id(omm) not in outside]
+        if inside:
+            shown = max(inside, key=lambda omm: omm.epoch)
+            current.append(shown)
+            why = "the element set of epoch {} is used"
         else:
-            continue
-        duplicates.append(
+            shown = newest
+            out_of_window.append(outside[id(newest)])
+            why = "the newest element set, of epoch {}, is left out too"
+        duplicates += (
             SkippedObject(
-                omm, role, SkipReason.DUPLICATE, f"epoch {omm.epoch.isot}; {detail}"
+                omm,
+                role,
+                SkipReason.DUPLICATE,
+                f"epoch {omm.epoch.isot}; {why.format(shown.epoch.isot)}",
             )
+            for omm in (newest, *older)
+            if omm is not shown
         )
-    current = tuple(
-        chosen[omm.catalog_number]
-        for omm in unique.kept
-        if omm.catalog_number in chosen
-    )
-    out_of_window = [
-        outside[id(omm)] for omm in unique.kept if omm.catalog_number not in chosen
-    ]
-    return current, duplicates, out_of_window
+    return _ScreenedSets(tuple(current), duplicates, out_of_window)
 
 
 def _outside_window(
@@ -686,9 +648,8 @@ def _merge_part_results(
 ) -> ScreeningResult:
     """The parts' results merged into the screening's result.
 
-    ``skipped_before_search`` are the element sets left out before the
-    search; to them are added the catalog's element sets SGP4 cannot be
-    initialised with and the objects SGP4 failed for, whose minima are
+    To ``skipped_before_search`` are added the catalog's element sets SGP4
+    cannot be initialised with and the objects SGP4 failed for, whose minima are
     dropped.
     """
     unsupported_catalog = [

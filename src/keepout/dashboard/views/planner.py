@@ -24,14 +24,15 @@ from keepout.dashboard.routes import WhatIf, what_if_key
 from keepout.dashboard.text import (
     MISSING,
     literal,
-    merged_notes,
     risk_text,
 )
 from keepout.dashboard.widgets import (
     back_links,
+    event_heading,
     event_or_stop,
     job_status,
     page_context,
+    page_title,
     provenance_badge,
     shared_store,
     show_error,
@@ -47,12 +48,14 @@ from keepout.maneuver.wording import (
     conflict_line,
     event_line,
     gap_lines,
+    notes_of,
     ranked_approaches,
     refusal,
     rescreen_head,
     return_lines,
 )
 from keepout.risk import covariance_provenance
+from keepout.store import JobQueue
 from keepout.units import HOUR
 
 if TYPE_CHECKING:
@@ -63,7 +66,12 @@ if TYPE_CHECKING:
 
     from keepout.dashboard.context import DashboardContext
     from keepout.events import ConjunctionEvent
-    from keepout.maneuver import ManeuverGrid, ManeuverOutcome, NewApproach
+    from keepout.maneuver import (
+        ManeuverGrid,
+        ManeuverOutcome,
+        NewApproach,
+        RescreenResult,
+    )
     from keepout.settings import Settings
     from keepout.store import Job
 
@@ -123,7 +131,7 @@ def _read(ctx: DashboardContext, event_id: str) -> _Planned | None:
 
 def _hbr_words(hbr: float | None) -> str:
     """A combined hard-body radius, or where it comes from without one."""
-    return "the CDMs' radii" if hbr is None else f"{hbr:g} m"
+    return "from the CDMs" if hbr is None else f"{hbr:g} m"
 
 
 def _settings_words(settings: Settings) -> str:
@@ -136,8 +144,6 @@ def _settings_words(settings: Settings) -> str:
 
 def _submit(ctx: DashboardContext, event_id: str, settings: Settings) -> bool:
     """Queue the plan unless cached or queued; whether it went through."""
-    from keepout.store import JobQueue
-
     try:
         JobQueue(shared_store(ctx.store_path)).submit(event_id, settings)
     except (KeepoutError, ValueError) as exc:
@@ -266,6 +272,10 @@ def _burns(outcome: ManeuverOutcome) -> None:
     """The baseline and the smallest burn each way, and the direction with
     none."""
     st.subheader("Smallest burn each way")
+    if outcome.verdict.no_burn_needed:
+        st.caption(
+            "For comparison, not a recommendation: the target is met without a burn."
+        )
     st.dataframe(
         [{**row, "Pc": pc_text(row["Pc"])} for row in burn_rows(outcome)],
         column_config={
@@ -360,6 +370,30 @@ def _approach_rows(approaches: Sequence[tuple[ApproachKind, NewApproach]]) -> No
     )
 
 
+def _rescreen(
+    outcome: ManeuverOutcome,
+    direction: BurnDirection,
+    result: RescreenResult,
+    label: str,
+) -> None:
+    """What the re-screen of one burn found, the verdict first."""
+    if result.conflict:
+        st.error(conflict_line(result))
+    else:
+        st.markdown(f"**{str(direction).capitalize()}**: {conflict_line(result)}")
+    for line in return_lines(result):
+        st.warning(line)
+    approaches = ranked_approaches(result)
+    if approaches:
+        _approach_rows(approaches)
+    if approaches or result.event_returns:
+        st.caption(ASSUMED_COVARIANCES)
+    event = outcome.event
+    secondary = literal(event.latest.object2.object_id)
+    st.markdown(event_line(result, secondary, event.tca_tolerance))
+    st.caption(rescreen_head(direction, result, literal(label)))
+
+
 def _rescreens(outcome: ManeuverOutcome) -> None:
     """What the re-screen of each burn found, or that there was none."""
     st.subheader("Re-screen")
@@ -370,30 +404,17 @@ def _rescreens(outcome: ManeuverOutcome) -> None:
             "so nothing is known of the approaches a burn brings."
         )
         return
-    secondary = outcome.event.latest.object2.object_id
     for burn in outcome.burns:
         result = burn.rescreen
         if result is None:
             continue
-        st.markdown(rescreen_head(burn.direction, result, literal(label)))
-        tolerance = outcome.event.tca_tolerance
-        st.markdown(event_line(result, literal(secondary), tolerance))
-        if result.conflict:
-            st.error(conflict_line(result))
-        else:
-            st.markdown(conflict_line(result))
-        for line in return_lines(result):
-            st.warning(line)
-        approaches = ranked_approaches(result)
-        if approaches:
-            _approach_rows(approaches)
-        if approaches or result.event_returns:
-            st.caption(ASSUMED_COVARIANCES)
+        with st.container(border=True):
+            _rescreen(outcome, burn.direction, result, label)
 
 
 def _notes(outcome: ManeuverOutcome) -> None:
     """The plan's notes, each once, collapsed."""
-    notes = merged_notes(outcome.notes)
+    notes = notes_of(outcome)
     if notes:
         with st.expander(f"Notes ({len(notes)})"):
             st.markdown("\n".join(f"- {literal(note)}" for note in notes))
@@ -426,13 +447,9 @@ def main() -> None:
     """The manoeuvre planner page."""
     ctx = page_context()
     event_id, data = event_or_stop(TITLE, partial(_read, ctx))
-    st.title(f"{TITLE}: event {event_id}")
+    page_title(f"{TITLE}: event {event_id}")
     back_links(event_id)
-    event = data.event
-    st.markdown(
-        f"**{literal(event.primary_id)} / {literal(event.secondary_id)}** · TCA "
-        f"{utc(event.latest.tca)} UTC"
-    )
+    st.markdown(event_heading(data.event, ctx.as_of))
     _what_if(ctx, event_id, data.settings)
     _jobs(ctx, data.jobs)
     if data.outcome is None:

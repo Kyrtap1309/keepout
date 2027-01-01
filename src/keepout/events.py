@@ -49,11 +49,6 @@ def time_to_tca(cdm: Cdm) -> float:
     ----------
     cdm
         The message; its ``CREATION_DATE`` and ``TCA`` are used.
-
-    Returns
-    -------
-    float
-        Seconds from ``CREATION_DATE`` to ``TCA`` [s].
     """
     return elapsed_seconds(cdm.creation_date, cdm.tca)
 
@@ -300,13 +295,11 @@ class ConjunctionEvent:
     ) -> tuple[PcObservation, ...]:
         """The Pc keepout computes for every CDM, oldest first.
 
-        Each CDM's Pc is computed by ``compute``. In ``"auto"`` mode a slow
-        encounter can take up to a minute per CDM, while
-        ``compute=computation("foster")`` takes milliseconds. A CDM whose Pc
-        cannot be computed (a :class:`~keepout.errors.KeepoutError`: a
-        covariance or geometry problem, no convergence) gives an observation
-        with the error instead of stopping the others. The originator's Pc is
-        kept in ``reported_pc``.
+        A CDM whose Pc cannot be computed (a :class:`~keepout.errors.KeepoutError`: a
+        covariance or geometry problem, no convergence) gives an observation with the
+        error instead of stopping the others. In ``"auto"`` mode a slow encounter can
+        take up to a minute per CDM, while ``compute=computation("foster")`` takes
+        milliseconds.
 
         Parameters
         ----------
@@ -425,11 +418,6 @@ class EventBounds:
         ----------
         cdm
             The event's first CDM.
-
-        Returns
-        -------
-        EventBounds
-            The bounds of a one-CDM event.
         """
         return cls(_pair(cdm), cdm.tca, cdm.tca, cdm.conjunction_id)
 
@@ -490,12 +478,10 @@ def group_events(
 ) -> list[ConjunctionEvent]:
     """CDMs grouped into events by the rule of :class:`EventBounds`.
 
-    The CDMs are taken in ``CREATION_DATE`` order (then by ``MESSAGE_ID``),
-    as an operator receives them and a conjunction store ingests them, each
-    joining the event that admits it, or starting a new one: a CDM whose TCA
-    would spread the event's over more than ``tca_tolerance``, or whose
-    ``CONJUNCTION_ID`` differs from the event's, starts another event.
-    Events are named as in :meth:`ConjunctionEvent.from_cdms`.
+    The CDMs are taken in ``CREATION_DATE`` order (then by ``MESSAGE_ID``), as an
+    operator receives them and a conjunction store ingests them. Each joins the
+    event that admits it, or starts a new one. Events are named as in
+    :meth:`ConjunctionEvent.from_cdms`.
 
     Parameters
     ----------

@@ -1,13 +1,9 @@
 """The ``keepout`` command: its commands, help and version.
 
-Every command is a function of a command module (:mod:`keepout.cli.fetch`,
-:mod:`keepout.cli.screen`, :mod:`keepout.cli.assess`,
-:mod:`keepout.cli.maneuver`, :mod:`keepout.cli.validate`,
-:mod:`keepout.cli.store`, :mod:`keepout.cli.jobs`, :mod:`keepout.cli.worker`,
-:mod:`keepout.cli.dashboard`)
-registered here through :func:`~keepout.cli.output.reported`, so keepout's
-errors end the command with ``Error: ...`` and status 1 instead of a
-traceback.
+Every command is a function of a command module (:mod:`keepout.cli.screen`,
+:mod:`keepout.cli.assess` and the others), registered here through
+:func:`~keepout.cli.output.reported`. So keepout's errors end the command with
+``Error: ...`` and status 1 instead of a traceback.
 """
 
 from __future__ import annotations
@@ -52,8 +48,8 @@ Environment:
                        maneuver --event)
 
 Start with keepout assess CDM... or keepout screen --fleet FILE; keepout
-COMMAND --help gives each command's options. The guides are in the
-repository's docs/ folder."""
+COMMAND --help gives each command's options. The guides:
+https://kyrtap1309.github.io/keepout/"""
 """The end of ``keepout --help``: the exit statuses, the environment
 variables and where to start."""
 

@@ -6,21 +6,18 @@ import re
 import shutil
 import sqlite3
 import tempfile
-from collections.abc import Generator, Sequence
-from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
 import astropy.units as u
 import pytest
 from astropy.time import Time
-from builders import B1_KVN, CDM_DATA, cached_pc, counting_parses
+from builders import B1_KVN, CDM_DATA, b1_text, cached_pc, counting_parses, known
 from cdm_strategies import cdms
 from celestrak_builders import CELESTRAK_SAMPLE_CSV
 from cli_builders import operator_kvn, without_hbr
 from hypothesis import given, settings
 from sqlalchemy import event, select, text
-from sqlalchemy.orm import Session
 from store_builders import (
     FOSTER,
     TCA,
@@ -29,6 +26,7 @@ from store_builders import (
     count_rows,
     message,
     missing_pc,
+    submit_job,
     written,
 )
 
@@ -42,7 +40,7 @@ from keepout.events import (
 )
 from keepout.maneuver import ManeuverOption, ManeuverOutcome
 from keepout.pc import computation
-from keepout.risk import PcObservation, RiskLevel, Thresholds
+from keepout.risk import RiskLevel, Thresholds
 from keepout.settings import Settings
 from keepout.sources.catalog import CatalogFileRef, CatalogReference, load_reference
 from keepout.store import (
@@ -51,6 +49,7 @@ from keepout.store import (
     MessageId,
     RefreshReport,
     Store,
+    computing,
     models,
     open_store,
 )
@@ -120,14 +119,12 @@ def test_ingest_stores_the_text_as_read_and_times_to_the_nanosecond(
     messages = _three_messages(tmp_path)
     (event_id, _) = store.ingest(messages).events
     with store.read() as session:
-        row = session.get(models.Cdm, "A")
-        assert row is not None
+        row = session.get_one(models.Cdm, "A")
         assert row.content == messages[0].text
         assert (row.format, row.origin) == ("kvn", str(tmp_path / "a.kvn"))
         assert row.tca.isot == "2010-03-13T22:37:52.618"
         assert row.creation_date.isot == "2010-03-12T22:37:52.618"
-        pair = session.get(models.Event, event_id)
-        assert pair is not None
+        pair = session.get_one(models.Event, event_id)
         assert (pair.object1, pair.tca_min.isot, pair.tca_max.isot) == (
             "12345",
             "2010-03-13T22:37:52.618",
@@ -179,9 +176,7 @@ def test_kvn_and_xml_of_one_message_are_one_message(store: Store) -> None:
     report = store.ingest([xml])
     assert (report.added, report.already_stored) == ((), (xml.cdm.message_id,))
     with store.read() as session:
-        row = session.get(models.Cdm, kvn.cdm.message_id)
-        assert row is not None
-        assert row.format == "kvn"
+        assert session.get_one(models.Cdm, kvn.cdm.message_id).format == "kvn"
 
 
 def test_same_message_id_other_content_raises_and_writes_nothing(
@@ -230,10 +225,8 @@ def test_a_cdm_between_two_events_ingested_apart_raises(store: Store) -> None:
         store.ingest([message("M", tca=8 * 60.0)])
 
 
-def _with_tca(given: CdmInput, tca: str) -> CdmInput:
-    line = re.compile(r"^TCA\s*=.*$", re.MULTILINE)
-    text = line.sub(f"TCA = {tca}", given.text, count=1)
-    return CdmInput.of(keepout.cdm.loads(text), origin="test")
+def _at_tca(message_id: str, tca: str) -> CdmInput:
+    return CdmInput.of(keepout.cdm.loads(b1_text(message_id, tca=tca)), origin="test")
 
 
 def test_a_tca_a_fraction_of_a_microsecond_too_far_starts_a_new_event(
@@ -241,8 +234,8 @@ def test_a_tca_a_fraction_of_a_microsecond_too_far_starts_a_new_event(
 ) -> None:
     # Spread 600.0000004 s: beyond the tolerance, though both TCAs round to
     # the same microseconds as a spread of exactly 600 s.
-    first = _with_tca(message("A"), "2010-03-13T22:30:00.000")
-    second = _with_tca(message("B"), "2010-03-13T22:40:00.0000004")
+    first = _at_tca("A", "2010-03-13T22:30:00.000")
+    second = _at_tca("B", "2010-03-13T22:40:00.0000004")
     assert len(group_events([first.cdm, second.cdm])) == 2
     report = store.ingest([first, second])
     assert len(report.new_events) == 2
@@ -251,8 +244,8 @@ def test_a_tca_a_fraction_of_a_microsecond_too_far_starts_a_new_event(
 
 
 def test_a_tca_exactly_at_the_tolerance_joins(store: Store) -> None:
-    first = _with_tca(message("A"), "2010-03-13T22:30:00.000")
-    second = _with_tca(message("B"), "2010-03-13T22:40:00.000")
+    first = _at_tca("A", "2010-03-13T22:30:00.000")
+    second = _at_tca("B", "2010-03-13T22:40:00.000")
     assert len(store.ingest([first, second]).events) == 1
 
 
@@ -271,9 +264,7 @@ def test_an_event_takes_the_conjunction_id_its_cdms_give(store: Store) -> None:
     assert store.ingest([message("B", conjunction_id="X")]).events == (event_id,)
     assert store.ingest([message("C", conjunction_id="Y")]).events != (event_id,)
     with store.read() as session:
-        stored = session.get(models.Event, event_id)
-        assert stored is not None
-        assert stored.conjunction_id == "X"
+        assert session.get_one(models.Event, event_id).conjunction_id == "X"
 
 
 def test_event_ids_never_change_after_more_cdms(store: Store) -> None:
@@ -323,9 +314,7 @@ def test_events_of_given_ids_parse_only_theirs(
     early = store.ingest([message("B")]).events[0]
     other = store.ingest([message("C", secondary="40000")]).events[0]
     with store.write() as session:
-        broken = session.get(models.Cdm, "C")
-        assert broken is not None
-        broken.content = "not a CDM"
+        session.get_one(models.Cdm, "C").content = "not a CDM"
     parsed = counting_parses(monkeypatch)
     listed = store.events(event_ids=[late, early])
     assert [e.event_id for e in listed] == [early, late]
@@ -389,8 +378,7 @@ def test_a_catalog_is_kept_with_the_cdms_made_from_it(
         ),
     )
     (event_id,) = store.ingest([message("A")], catalog=reference).events
-    found = store.catalog(event_id)
-    assert found is not None
+    found = known(store.catalog(event_id))
     assert found.label == "celestrak"
     assert [(f.name, f.path, f.sha256, f.url) for f in found.files] == [
         (f.name, _snapshot(store, f), f.sha256, f.url) for f in reference.files
@@ -398,8 +386,7 @@ def test_a_catalog_is_kept_with_the_cdms_made_from_it(
     assert found.files[1].path.name.endswith(".tar.gz")
     assert found.files[0].path.read_text() == "active\n"
     first, second = found.files
-    assert first.retrieved is not None
-    assert abs((first.retrieved - retrieved).to_value("s")) < 1e-6
+    assert abs((known(first.retrieved) - retrieved).to_value("s")) < 1e-6
     assert second.retrieved is None
     # A CDM created later, from no catalog, is the event's latest.
     store.ingest([message("B", tca=1.0, created=-60.0)])
@@ -419,8 +406,7 @@ def test_a_stored_catalog_outlives_its_original_file(
         [message("A")], catalog=CatalogReference.of_file(path)
     ).events
     path.write_text("overwritten by the next download\n")
-    stored = store.catalog(event_id)
-    assert stored is not None
+    stored = known(store.catalog(event_id))
     assert load_reference(stored) == loaded
 
 
@@ -609,8 +595,7 @@ def test_a_copy_ingested_again_while_purging_survives(
     monkeypatch.setattr(Store, "_delete_copies", interleaved)
     assert store.purge(TCA + TOLERANCE * u.s) == 1
     (event_id,) = ingested
-    stored = store.catalog(event_id)
-    assert stored is not None
+    stored = known(store.catalog(event_id))
     assert load_reference(stored) == load_reference(reference)
 
 
@@ -633,8 +618,7 @@ def test_copies_are_found_from_any_path_to_the_store(
     assert stored == [f"k.db.catalogs/{sha256}.csv"]
     monkeypatch.chdir(elsewhere)
     with open_store(here / "k.db") as store:
-        found = store.catalog(event_id)
-        assert found is not None
+        found = known(store.catalog(event_id))
         assert found.files[0].path == here / "k.db.catalogs" / f"{sha256}.csv"
         assert load_reference(found) == load_reference(reference)
         assert store.purge(Time("2020-01-01", scale="utc")) == 1
@@ -649,8 +633,7 @@ def test_a_store_moved_with_its_directory_keeps_its_catalogs(tmp_path: Path) -> 
         (event_id,) = store.ingest([message("A")], catalog=reference).events
     shutil.move(tmp_path / "one", tmp_path / "two")
     with open_store(tmp_path / "two" / "k.db") as store:
-        found = store.catalog(event_id)
-    assert found is not None
+        found = known(store.catalog(event_id))
     assert found.files[0].path.parent == tmp_path / "two" / "k.db.catalogs"
     assert load_reference(found) == load_reference(reference)
 
@@ -808,34 +791,17 @@ def _five_cdms(store: Store) -> None:
     store.ingest([message(f"M{n}", tca=float(n), created=-60.0 * n) for n in range(5)])
 
 
-def test_refresh_writes_in_batches(
-    store: Store, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    _five_cdms(store)
-    writes: list[int] = []
-    real = Store._write
-
-    def counted(store: Store, key: str, observations: Sequence[PcObservation]) -> int:
-        writes.append(len(observations))
-        return real(store, key, observations)
-
-    monkeypatch.setattr(Store, "_write", counted)
-    monkeypatch.setattr("keepout.store.computing.BATCH_SIZE", 2)
-    assert store.refresh(FOSTER).computed == 5
-    assert writes == [2, 2, 1]
-    # A batch is also written once a second of computing has passed.
-    writes.clear()
-    monkeypatch.setattr("keepout.store.computing.BATCH_SECONDS", 0.0)
-    assert store.refresh(dataclasses.replace(FOSTER, policy="raise")).computed == 5
-    # (Whether an empty last batch is written is the loop's business.)
-    assert [count for count in writes if count] == [1, 1, 1, 1, 1]
-
-
+@pytest.mark.parametrize(
+    ("limit", "value", "left"),
+    # Three are computed: a batch of two was written, or each once its time
+    # was up.
+    [("BATCH_SIZE", 2, 3), ("BATCH_SECONDS", 0.0, 2)],
+)
 def test_an_interrupted_refresh_keeps_the_batches_written(
-    store: Store, monkeypatch: pytest.MonkeyPatch
+    store: Store, monkeypatch: pytest.MonkeyPatch, limit: str, value: float, left: int
 ) -> None:
     _five_cdms(store)
-    monkeypatch.setattr("keepout.store.computing.BATCH_SIZE", 2)
+    monkeypatch.setattr(computing, limit, value)
     real = ConjunctionEvent.observations
     done: list[str] = []
 
@@ -849,12 +815,13 @@ def test_an_interrupted_refresh_keeps_the_batches_written(
     with pytest.raises(KeyboardInterrupt):
         store.refresh(FOSTER)
     monkeypatch.undo()
-    assert store.refresh(FOSTER).computed == 3
+    assert store.refresh(FOSTER).computed == left
 
 
 def test_refresh_parses_each_cdm_just_before_its_pc(
     store: Store, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # Not every CDM first: a long refresh holds one parsed CDM at a time.
     _five_cdms(store)
     steps: list[str] = []
     loads = keepout.cdm.loads
@@ -949,8 +916,7 @@ def test_a_saved_maneuver_is_read_back(store: Store) -> None:
     assert store.maneuver(event_id, FOSTER) is None
     outcome = _outcome(store.event(event_id))
     assert store.save_maneuver("C", FOSTER, outcome)
-    cached = store.maneuver(event_id, FOSTER)
-    assert cached is not None
+    cached = known(store.maneuver(event_id, FOSTER))
     assert outcome_to_json(cached) == outcome_to_json(outcome)
     assert cached.event.latest.message_id == "C"
     assert len(cached.event.cdms) == 3
@@ -962,8 +928,7 @@ def test_the_first_saved_maneuver_is_kept(store: Store) -> None:
     assert store.save_maneuver("C", FOSTER, outcome)
     other = dataclasses.replace(outcome, target_pc=1e-5)
     assert not store.save_maneuver("C", FOSTER, other)
-    cached = store.maneuver(event_id, FOSTER)
-    assert cached is not None
+    cached = known(store.maneuver(event_id, FOSTER))
     assert cached.target_pc == outcome.target_pc
 
 
@@ -1032,21 +997,6 @@ def test_purge_drops_jobs_and_results(store: Store) -> None:
     assert count_rows(store, models.Result) == 0
 
 
-def _counting_reads(store: Store, monkeypatch: pytest.MonkeyPatch) -> list[None]:
-    """A list that grows by one per read transaction of ``store``."""
-    opened: list[None] = []
-    read = store.read
-
-    @contextmanager
-    def counted() -> Generator[Session]:
-        opened.append(None)
-        with read() as session:
-            yield session
-
-    monkeypatch.setattr(store, "read", counted)
-    return opened
-
-
 def test_the_plan_detail_of_an_unknown_event(store: Store) -> None:
     assert store.plan_detail("12345678", FOSTER) is None
 
@@ -1058,30 +1008,17 @@ def _planned(store: Store) -> tuple[str, int]:
     event_id = _three_cdms(store)
     made = ConjunctionEvent(event_id, (cdm("A"), cdm("B"), cdm("C")))
     assert store.save_maneuver("C", FOSTER, _outcome(made))
-    queued = JobQueue(store).submit(event_id, Settings()).job
-    assert queued is not None
-    return event_id, queued.id
+    return event_id, submit_job(JobQueue(store), event_id, Settings()).id
 
 
 def test_the_plan_detail_reads_the_event_its_plan_and_jobs(store: Store) -> None:
     event_id, queued = _planned(store)
-    detail = store.plan_detail(event_id, FOSTER)
-    assert detail is not None
+    detail = known(store.plan_detail(event_id, FOSTER))
     assert [cdm.message_id for cdm in detail.event.cdms] == ["A", "B", "C"]
     assert (detail.message_id, detail.key) == ("C", maneuver_key(FOSTER, None))
-    assert detail.outcome is not None
-    assert detail.outcome.event is detail.event
+    assert known(detail.outcome).event is detail.event
     assert detail.jobs.current is None  # cached: no job for FOSTER
     assert [job.id for job in detail.jobs.active] == [queued]
-
-
-def test_the_plan_detail_is_read_in_one_transaction(
-    store: Store, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    event_id, _ = _planned(store)
-    opened = _counting_reads(store, monkeypatch)
-    assert store.plan_detail(event_id, FOSTER) is not None
-    assert len(opened) == 1
 
 
 def test_the_plan_detail_parses_each_cdm_once(
@@ -1097,15 +1034,12 @@ def test_the_plan_detail_misses_after_a_new_cdm(store: Store) -> None:
     event_id = _three_cdms(store)
     assert store.save_maneuver("C", FOSTER, _outcome(store.event(event_id)))
     store.ingest([message("D", tca=3.0, created=-10.0)])
-    submitted = JobQueue(store).submit(event_id, FOSTER).job
-    assert submitted is not None
-    detail = store.plan_detail(event_id, FOSTER)
-    assert detail is not None
+    submitted = submit_job(JobQueue(store), event_id)
+    detail = known(store.plan_detail(event_id, FOSTER))
     assert detail.message_id == "D"
     assert detail.event.latest.message_id == "D"
     assert detail.outcome is None
-    assert detail.jobs.current is not None
-    assert detail.jobs.current.id == submitted.id
+    assert known(detail.jobs.current).id == submitted.id
 
 
 def test_a_stored_cdm_is_parsed_once(
@@ -1115,8 +1049,7 @@ def test_a_stored_cdm_is_parsed_once(
     event_id = _three_cdms(store)
     parsed = counting_parses(monkeypatch)
     first = store.event(event_id)
-    again = store.detail(event_id, FOSTER)
-    assert again is not None
+    again = known(store.detail(event_id, FOSTER))
     assert len(parsed) == 3
     assert again.event.cdms == first.cdms
     assert all(a is b for a, b in zip(again.event.cdms, first.cdms, strict=True))

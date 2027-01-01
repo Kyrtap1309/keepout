@@ -9,7 +9,6 @@ import pytest
 from astropy.time import Time
 from screening_data import FIXTURE_START, fixture_by_number
 
-import keepout.propagation.maneuvered as maneuvered_module
 from keepout._types import FloatArray
 from keepout.errors import PropagationError
 from keepout.frames import frame_to_gcrf, teme_to_gcrf
@@ -283,12 +282,21 @@ def test_radius_bounds_fall_back_to_the_difference_where_the_base_fails() -> Non
     base = Sgp4Propagator([BY_NUMBER[FAILING]])
     propagator = maneuvered(1.0, base=base, horizon=2 * DAY)
     bounds = propagator.radius_bounds(START, 2 * DAY)
-    difference = propagator._difference
-    assert difference is not None
-    widening = maneuvered_module._largest_difference(difference, 0.0, 2 * DAY)
     nominal = base.radius_bounds(START, 2 * DAY)
-    assert bounds.lowest[0] == max(nominal.lowest[0] - widening, 0.0)
-    assert bounds.highest[0] == nominal.highest[0] + widening
+    offsets = np.arange(0.0, 2 * DAY, 2.0)
+    burned = propagator.propagate(START, offsets)
+    valid = burned.valid[0]
+    assert not valid.all()
+    radii = np.linalg.norm(burned.r[0, valid], axis=1)
+    assert bounds.lowest[0] <= radii.min()
+    assert radii.max() <= bounds.highest[0]
+    # Both bounds move out by the largest difference of the whole span. It
+    # lies along the track and grows with the time since the burn: from its
+    # size where the base's states end, in proportion, at the span's end.
+    moved = burned.r[0, valid] - base.propagate(START, offsets).r[0, valid]
+    largest = np.linalg.norm(moved, axis=1).max() * 2 * DAY / offsets[valid][-1]
+    assert nominal.lowest[0] - bounds.lowest[0] == pytest.approx(largest, rel=0.03)
+    assert bounds.highest[0] - nominal.highest[0] == pytest.approx(largest, rel=0.03)
 
 
 def test_errors_of_base_pass_through() -> None:

@@ -39,6 +39,10 @@ plugins:
             docstring_style: numpy
             show_source: false
             show_root_heading: true
+            # The return type is in the signature, not always in the text.
+            show_signature_annotations: true
+            separate_signature: true
+            signature_crossrefs: true
 
 markdown_extensions:
   - admonition
@@ -55,6 +59,7 @@ extra_javascript:
 
 nav:
   - Getting started: index.md
+  - From your CDMs to a decision: operators.md
   - Concepts and glossary: concepts.md
   - FAQ and troubleshooting: faq.md
   - Guides:

@@ -80,7 +80,7 @@ class Transport(Protocol):
         Returns
         -------
         Response
-            The status, headers and body of the answer.
+            The status and body of the answer.
         """
         ...
 
@@ -130,7 +130,7 @@ class UrllibTransport:
         Returns
         -------
         Response
-            The status, headers and body of the answer.
+            The status and body of the answer.
 
         Raises
         ------

@@ -4,11 +4,10 @@ provenance badges, errors and job status.
 
 Risk is shown as colour and words together: a chip filled with the level's
 colour (:data:`~keepout.figures.RISK_COLOURS`) carries its label and the
-action's, in black or white, whichever contrasts more with the fill, and
-has a grey outline. The fill, not the page, is behind the text, so the chip
-reads the same on Streamlit's light and dark themes (the dark red of
-:attr:`~keepout.risk.RiskLevel.RED` gets white text). A table gives the
-level a coloured mark instead (:func:`~keepout.dashboard.text.risk_text`).
+action's, in black or white, whichever contrasts more with the fill. The fill,
+not the page, is behind the text, so the chip reads the same on Streamlit's
+light and dark themes. A table gives the level a coloured mark instead
+(:func:`~keepout.dashboard.text.risk_text`).
 """
 
 from __future__ import annotations
@@ -28,7 +27,13 @@ from keepout.dashboard.routes import (
     EVENTS_PAGE,
     cancel_job_key,
 )
-from keepout.dashboard.text import NOT_COMPUTED, british, literal, unrated
+from keepout.dashboard.text import (
+    NOT_COMPUTED,
+    british,
+    countdown,
+    literal,
+    unrated,
+)
 from keepout.errors import KeepoutError
 from keepout.figures import (
     PROVENANCE_HELP,
@@ -36,11 +41,15 @@ from keepout.figures import (
     RISK_COLOURS,
 )
 from keepout.risk import Provenance
+from keepout.store import JobQueue
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
     from pathlib import Path
 
+    from astropy.time import Time
+
+    from keepout.events import ConjunctionEvent
     from keepout.risk import Action, Assessment, RiskLevel
     from keepout.store import Job, Store
 
@@ -49,10 +58,12 @@ __all__ = [
     "as_of_header",
     "assessment_chip",
     "back_links",
+    "event_heading",
     "event_or_stop",
     "ink",
     "job_status",
     "page_context",
+    "page_title",
     "provenance_badge",
     "read_jobs",
     "risk_chip",
@@ -117,6 +128,22 @@ def shared_store(store_path: Path) -> Store:
     return open_existing(store_path)
 
 
+def page_title(title: str) -> None:
+    """The page's title, which names its browser tab too: several events may
+    be open side by side."""
+    st.set_page_config(page_title=f"{title} · keepout")
+    st.title(title)
+
+
+def event_heading(event: ConjunctionEvent, as_of: Time) -> str:
+    """An event's objects and its TCA, with how far it is, in Markdown."""
+    tca = event.latest.tca
+    return (
+        f"**{literal(event.primary_id)} / {literal(event.secondary_id)}** · TCA "
+        f"{utc(tca)} UTC ({countdown(tca, as_of)})"
+    )
+
+
 def as_of_header(ctx: DashboardContext) -> None:
     """The time the data are seen at, to the second in UTC, marked
     ``(fixed)`` when given rather than read from the clock."""
@@ -164,7 +191,7 @@ def event_or_stop(title: str, read: Callable[[str], _T | None]) -> tuple[str, _T
 
 def _no_event(title: str, event_id: str | None, error: Exception | None) -> NoReturn:
     """Why the page has no event, the ways back, and a stopped page."""
-    st.title(title)
+    page_title(title)
     if not event_id:
         st.info("Pick an event from the list.")
     elif error is not None:
@@ -248,16 +275,12 @@ def read_jobs(store_path: Path, job_ids: Sequence[int]) -> list[Job]:
     StoreError
         If the store cannot be opened or read.
     """
-    from keepout.store import JobQueue
-
     return JobQueue(shared_store(store_path)).jobs_by_id(job_ids, missing_ok=True)
 
 
 def _cancel(store_path: Path, job_id: int) -> None:
     """Cancel a job; if it cannot be, say why in a toast, which outlives
     the rerun that follows."""
-    from keepout.store import JobQueue
-
     try:
         JobQueue(shared_store(store_path)).cancel(job_id)
     except KeepoutError as exc:
@@ -300,29 +323,16 @@ def job_status(
     *,
     labels: Mapping[int, str] | None = None,
 ) -> bool:
-    """The status of jobs the page has read, with a Cancel button per queued
-    or running one.
+    """The status of ``jobs`` the page has read, with a Cancel button per
+    queued or running one; whether there is one. ``labels`` gives a line under
+    a job's status, by job id (e.g. its settings).
 
     Ended jobs are shown as given. While one is queued or running, they are
     read again every :data:`JOB_REFRESH_SECONDS` (an ``st.fragment``, which
-    reads them on its first run too) until all have ended; a job no longer
-    in the store (purged) is left out then. A failed job's error is shown
-    with ``st.error``, a store error while polling with :func:`show_error`
-    (until a later read succeeds) and a refused cancel's error in a toast.
-
-    Parameters
-    ----------
-    store_path
-        The store's file.
-    jobs
-        The jobs to show, in order.
-    labels
-        A line under a job's status, by job id (e.g. its settings).
-
-    Returns
-    -------
-    bool
-        Whether one of ``jobs`` is queued or running.
+    reads them on its first run too) until all have ended; a job no longer in
+    the store (purged) is left out then. A failed job's error is shown with
+    ``st.error``, a store error while polling with :func:`show_error` (until a
+    later read succeeds) and a refused cancel's error in a toast.
     """
     named = dict(labels or {})
     if any(job.status.is_active for job in jobs):

@@ -218,10 +218,10 @@ a screening volume of kilometres.
 ??? note "Implementation: radius bounds of the burned primary"
     The apogee/perigee filter needs bounds on the primary's radius after
     the burn. The difference lies mostly along the track (1800 km after a
-    week of 1 m/s on a LEO orbit) and moves the radius by far less, so the
-    bounds are taken from the radius itself: sampled every 10 s, and
-    widened between samples by a bound on its curvature, they are within
-    metres of its range. A 1 m/s re-screen of NOAA-20 against the public
+    week of 1 m/s on a LEO orbit) and moves the radius by far less. So the
+    bounds are taken from the radius itself, sampled every 10 s and widened
+    between samples by a bound on its curvature. They are within metres of
+    its range. A 1 m/s re-screen of NOAA-20 against the public
     catalog then takes 8 s, not 32 s, and a slow test checks that it finds
     the same approaches as bounds widened by the whole difference. Where
     SGP4 fails for the primary inside the window, those wide bounds are
@@ -281,12 +281,10 @@ A `ManeuverOutcome` holds everything the command shows:
 - the Pc grid (`ManeuverGrid`);
 - what the burns were re-screened against.
 
-`outcome.verdict` applies `judge` to its burns and its baseline: when the
-baseline already meets the target, the verdict is that no burn is needed
-(`no_burn_needed`), whatever the burns, and none is recommended. With
-`burn=(lead, dv)`,
-`plan_event` evaluates a burn of one's own and plans no grid, as
-`--burn-before --dv` does.
+`outcome.verdict` applies `judge` to its burns and its baseline. When the
+baseline already meets the target, no burn is needed (`no_burn_needed`) and
+none is recommended. With `burn=(lead, dv)`, `plan_event` evaluates a burn
+of one's own, as `--burn-before --dv` does.
 
 With `event` from the [first example](#example), and the combined
 hard-body radius in the settings since the CDM gives `HBR` for one object
@@ -317,10 +315,10 @@ All times were measured on an Intel Core i5-14600K, 3 runs each, on
 | Run | One thread | Default threads |
 |---|---|---|
 | Default grid, LEO event 48 h before TCA (12 896 cells) | 29.9 to 31.2 s | 33.4 to 46.1 s |
-| The report's Metop-B event, 25.1 h (5 642 cells, the report's own runs) | 9.7 to 10.1 s | 12.3 to 16.2 s |
+| The report's Metop-B event, 25.1 h (5 642 cells, the report's own runs) | 9.7 to 10.1 s | 9.9 to 11.0 s |
 
 Most of the time is the batched integration. With default threading the
-run uses about 20 times more CPU time and is still slower; run the library
+run uses about 20 times more CPU time and is no faster. So run the library
 on one thread (see the tip under [Example](#example)).
 
 A confirmation by Hall 3D-Nc adds 0.1 to 0.2 s per candidate. A

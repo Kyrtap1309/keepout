@@ -1,7 +1,7 @@
 """In-memory Conjunction Data Message.
 
-A :class:`Cdm` keeps every field in message order — comments and unknown
-keywords included — so KVN and XML round-trips are lossless. Known keywords
+A :class:`Cdm` keeps every field in message order, comments and unknown
+keywords included, so KVN and XML round-trips are lossless. Known keywords
 hold typed SI values (see :mod:`keepout.cdm.keywords`); unknown keywords hold
 their raw text and unit.
 """
@@ -281,7 +281,13 @@ class Section:
         tuple of str
             The missing keywords, in the order they are required in; empty if none.
         """
-        return tuple(k for k in REQUIRED[self.kind] if self.get(k) in (None, ""))
+        return tuple(k for k in REQUIRED[self.kind] if _is_blank(self.get(k)))
+
+
+def _is_blank(value: object) -> bool:
+    """Whether a keyword has no value. By type: comparing a ``Time`` with a
+    string is slow (astropy tries to parse the string)."""
+    return value is None or (isinstance(value, str) and not value)
 
 
 def _text(section: Section, keyword: str) -> str:
@@ -520,11 +526,6 @@ class CdmObject:
         The covariance is ``None`` when the CDM gives an all-zero matrix
         (see :attr:`has_covariance`).
 
-        Returns
-        -------
-        ReportedObject
-            The state in ``ref_frame`` and the RTN covariance, as reported.
-
         Raises
         ------
         UnsupportedFrame
@@ -689,11 +690,6 @@ class Cdm:
         ----------
         policy
             Covariance policy; see :func:`keepout.covariance.make_covariance`.
-
-        Returns
-        -------
-        tuple[ObjectState, ObjectState]
-            The primary and the secondary, states and covariances in GCRF.
         """
         primary, secondary = gcrf_object_states(
             [self.object1.reported(), self.object2.reported()], policy=policy

@@ -52,7 +52,7 @@ from keepout.risk import (
 )
 from keepout.screening import DEFAULT_DURATION, DEFAULT_VOLUME, screen
 from keepout.synthetic import Fleet, FleetSatellite, OperatorEvent, OperatorResult, run
-from keepout.units import DAY, HOUR, KM, MINUTE
+from keepout.units import DAY, HOUR, KM, MINUTE, elapsed_seconds
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
@@ -180,7 +180,7 @@ def fleet(hbr: float = BASE_HBR) -> Fleet:
 def is_collision(approach: CloseApproach) -> bool:
     """Whether ``approach`` is the collision: Cosmos 2251 within the event
     TCA tolerance of :data:`TCA_REFERENCE`."""
-    offset = abs((approach.tca - TCA_REFERENCE).to_value(u.s))
+    offset = abs(elapsed_seconds(TCA_REFERENCE, approach.tca))
     return approach.secondary_number == COSMOS_2251 and offset <= DEFAULT_TCA_TOLERANCE
 
 
@@ -190,7 +190,7 @@ def _issue(pair: Sequence[Omm], time: Time, hbr: float) -> Issue:
     for number in PAIR:
         if not any(omm.catalog_number == number for omm in known):
             return Issue(time, None, f"no element set of {number} known")
-    duration = (TCA_REFERENCE - time).to_value(u.s) + HOUR
+    duration = elapsed_seconds(time, TCA_REFERENCE) + HOUR
     result = run(fleet(hbr), known, time, duration, created=time)
     for event in result.events:
         if is_collision(event.approach):
@@ -291,7 +291,7 @@ every re-screen of a burn covers."""
 
 MANEUVER_TARGET: Final = DEFAULT_THRESHOLDS.green_below
 """The Pc a burn must bring the event below: green. The planner's default
-target, red, is met without a burn by an event that is yellow."""
+target, 1e-5, lies inside yellow: this event meets it without a burn."""
 
 ISO_ROUNDING: Final = 1e-3
 """How far a time the manifest records may be from the one it was written

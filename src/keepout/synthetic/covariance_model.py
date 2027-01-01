@@ -1,32 +1,27 @@
 """A synthetic covariance for GP (TLE/OMM) element sets, from their age.
 
-GP element sets, propagated with SGP4, come without a covariance, and NASA's
-CA handbook advises against risk decisions on them alone (Rev. 2, Vol. 2,
-App. E). To compute a Pc for a synthetic operator anyway, keepout assumes a
-covariance: a diagonal **position** covariance in the object's RTN frame
-whose radial and normal sigmas are constant and whose transverse
-(along-track) sigma grows linearly with the age of the element set::
+GP element sets, propagated with SGP4, come without a covariance. To compute a
+Pc for a synthetic operator anyway, keepout assumes a diagonal **position**
+covariance in the object's RTN frame, whose transverse (along-track) sigma
+grows with the age of the element set::
 
     sigma_R = f sigma_R0
     sigma_T = f (sigma_T0 + k |t - epoch|)
     sigma_N = f sigma_N0
 
 ``sigma_R0``, ``sigma_T0`` and ``sigma_N0`` are the epoch sigmas of the
-object's orbit regime (:class:`OrbitRegime`, Flohrer et al. 2009), ``k``
-the along-track growth (Levit and Marshall 2011) and ``f`` a safety factor
-(default 2: Flohrer et al. found the true errors about twice their
-estimates). The velocity block is zero: the velocity uncertainty is
-unknown, and a 2-D Pc uses position only. The model is meant for the 2-D
-methods: :func:`~keepout.pc.compute_pc` with ``"auto"`` keeps the 2-D Pc
-for it, with a note, also where a 2-D assumption is questionable, since the
-3-D methods would take the velocities as exact (and on slow encounters they
-depend strongly on the velocity uncertainty).
+object's orbit regime (:data:`FLOHRER_SIGMAS`), ``k`` the along-track growth
+(:data:`LEVIT_MARSHALL_RATE`) and ``f`` a safety factor
+(:data:`SAFETY_FACTOR`).
 
-This is an **assumption**, not a calibrated product: GP errors have biases,
-differ forward and backward in time and between objects in similar orbits
-(Kelso 2007; Geul et al. 2017), none of which a zero-mean covariance
-holds. The age is taken as ``|t - epoch|`` so element sets newer than ``t``
-are covered too.
+This is an **assumption**, not a calibrated product, and NASA's CA handbook
+advises against risk decisions on GP element sets alone (Rev. 2, Vol. 2, App.
+E). The velocity block is zero, as the velocity uncertainty is unknown. So the
+model is meant for the 2-D methods: the 3-D ones would take the velocities as
+exact, and :func:`~keepout.pc.compute_pc` with ``"auto"`` keeps the 2-D Pc for
+it, with a note.
+
+The guide, with the model's limits: ``docs/assumptions.md``.
 
 References
 ----------
@@ -123,26 +118,19 @@ orbit can be GEO."""
 
 
 def orbit_regime(omm: Omm) -> OrbitRegime:
-    """The regime of Flohrer et al. (2009) an element set belongs to.
+    """The regime of Flohrer et al. (2009) an element set belongs to, by the
+    bounds of :class:`OrbitRegime`'s members (an altitude exactly on a bound is
+    HEO).
 
     Perigee and apogee altitudes are those SGP4 itself derives from the
     elements (its un-Kozai'd semi-major axis and the WGS 72 Earth radius:
     ``Satrec.altp``, ``Satrec.alta``), as in
-    :func:`keepout.screening.sfs_regime`. In order: LEO if the apogee is
-    below 2000 km; GEO if the perigee is above 33 786 km and the apogee
-    below 37 786 km; MEO if the perigee is above 2000 km and the apogee
-    below 33 786 km; GTO if the perigee is below 2000 km and the apogee
-    above 33 786 km; HEO otherwise (also an altitude exactly on a bound).
+    :func:`keepout.screening.sfs_regime`.
 
     Parameters
     ----------
     omm
         Element set of the object.
-
-    Returns
-    -------
-    OrbitRegime
-        The regime of the element set.
 
     Raises
     ------
@@ -313,11 +301,6 @@ class SyntheticCovarianceModel:
         ----------
         regime
             An orbit regime.
-
-        Returns
-        -------
-        RegimeParameters
-            The regime's parameters.
         """
         return self.regimes[regime]
 
@@ -373,11 +356,6 @@ class SyntheticCovarianceModel:
         For a CDM's ``COMMENT`` lines: the model, the regime's parameters,
         the element set's epoch and age, and the resulting sigmas (ASCII,
         under 80 characters each). Parameters as for :meth:`sigmas`.
-
-        Returns
-        -------
-        tuple of str
-            The lines, for a CDM's ``COMMENT``.
 
         Raises
         ------

@@ -452,8 +452,8 @@ class Covariance:
 def require_covariance_frame(
     covariance: Covariance, frame: CovarianceFrame, what: str
 ) -> None:
-    """Raise :class:`GeometryError` unless ``covariance`` is in ``frame``, as
-    :func:`~keepout.state.require_frame` does for a state.
+    """A check that ``covariance`` is in ``frame``, as
+    :func:`~keepout.state.require_frame` is for a state.
 
     Parameters
     ----------

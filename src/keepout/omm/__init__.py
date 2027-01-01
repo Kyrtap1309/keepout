@@ -1,13 +1,13 @@
 """Orbit Mean-Elements Messages: SGP4 mean elements of cataloged objects.
 
 :class:`Omm` holds one object's elements in SI units
-(:func:`keepout.propagation.satrec_of` initialises SGP4 with them);
+(:func:`keepout.propagation.satrec_of` initialises SGP4 with them), and
 :func:`deduplicate` keeps the newest of several sets of one object.
-:func:`load` and :func:`loads` read every format
-keepout knows, recognised by content: CCSDS OMM in KVN (:mod:`keepout.omm.kvn`)
-or XML (:mod:`keepout.omm.xml`), CelesTrak's CSV or JSON
-(:mod:`keepout.omm.celestrak`) and legacy TLEs (:mod:`keepout.omm.tle`). Each
-of those modules reads one format and, but for TLE, writes it.
+:func:`load` and :func:`loads` read every format, recognised by content. A
+module reads each: CCSDS OMM in KVN (:mod:`keepout.omm.kvn`) and XML
+(:mod:`keepout.omm.xml`), CelesTrak's CSV and JSON
+(:mod:`keepout.omm.celestrak`) and legacy TLEs (:mod:`keepout.omm.tle`).
+All of them except TLE can be written too.
 """
 
 from __future__ import annotations

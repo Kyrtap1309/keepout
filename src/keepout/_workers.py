@@ -59,16 +59,11 @@ def resolve_workers(workers: int | None) -> int:
 
 @contextlib.contextmanager
 def environment(values: Mapping[str, str], *, override: bool) -> Generator[None]:
-    """``values`` in this process's environment while in the context;
-    restored on the way out.
+    """``values`` in this process's environment while in the context; restored on
+    the way out.
 
-    Parameters
-    ----------
-    values
-        The variables to set.
-    override
-        Whether a variable set already takes its value from ``values``;
-        if ``False`` it keeps its own.
+    A variable already set takes its value from ``values`` only with
+    ``override``.
     """
     saved = {name: os.environ.get(name) for name in values}
     for name, value in values.items():

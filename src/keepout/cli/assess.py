@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-import enum
-from typing import TYPE_CHECKING, Annotated, TypeAlias
+from typing import Annotated, TypeAlias
 
 import typer
 
@@ -23,46 +22,10 @@ from keepout.cli.store import StoreOption, add_and_show
 # The library is imported where it is used: keepout --help need not load the
 # numerical libraries (keepout._methods loads none).
 
-__all__ = [
-    "PcMethod",
-    "assess_command",
-    "method_choice",
-]
-
-if TYPE_CHECKING:
-    from typing_extensions import TypeIs
-
-    class PcMethod(enum.StrEnum):
-        """``--method``: the Pc methods of :func:`keepout.pc.compute_pc`."""
-
-else:
-    # Built from the names, so a new method needs no edit here; the type
-    # checkers see an enum whose members they do not know.
-    PcMethod = enum.StrEnum(
-        "PcMethod", {name.upper(): name for name in METHOD_CHOICES}, module=__name__
-    )
-    PcMethod.__doc__ = "``--method``: the Pc methods of :func:`keepout.pc.compute_pc`."
-
-
-def _is_method(name: str) -> TypeIs[MethodChoice]:
-    return name in METHOD_CHOICES
-
-
-def method_choice(name: str) -> MethodChoice:
-    """The :data:`~keepout.pc.MethodChoice` named ``name`` (a :class:`PcMethod`).
-
-    Raises
-    ------
-    ValueError
-        If ``name`` names no Pc method.
-    """
-    if not _is_method(name):
-        raise ValueError(f"unknown Pc method {name!r}")
-    return name
-
+__all__ = ["assess_command"]
 
 MethodOption: TypeAlias = Annotated[
-    PcMethod | None,
+    MethodChoice | None,
     typer.Option(
         "--method",
         show_default=False,
@@ -106,7 +69,7 @@ def assess_command(
 
     chosen = operator_settings(
         settings,
-        compute=None if method is None else computation(method_choice(method.value)),
+        compute=None if method is None else computation(method),
         combined_hard_body_radius=hbr,
     )
     if store is not None:

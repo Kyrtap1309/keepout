@@ -1,6 +1,6 @@
 """What a manoeuvre outcome says, in words: why no burn can be recommended,
-the table of burns, the direction without a burn, and what a re-screen
-found.
+the table of burns, the direction without a burn, the notes, and what a
+re-screen found.
 
 Shared by ``keepout maneuver`` and the dashboard's planner page, so both read
 an outcome the same way.
@@ -15,6 +15,8 @@ from keepout.maneuver.planner import BurnDirection
 from keepout.units import HOUR, MINUTE
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from keepout.maneuver.outcome import ManeuverOutcome
     from keepout.maneuver.planner import ManeuverOption
     from keepout.maneuver.rescreen import NewApproach, RescreenResult
@@ -27,6 +29,8 @@ __all__ = [
     "conflict_line",
     "event_line",
     "gap_lines",
+    "merged_notes",
+    "notes_of",
     "ranked_approaches",
     "refusal",
     "rescreen_head",
@@ -123,6 +127,42 @@ def gap_lines(outcome: ManeuverOutcome) -> list[str]:
         for direction in BurnDirection
         if found and direction not in found
     ]
+
+
+def merged_notes(notes: Sequence[str]) -> list[str]:
+    """A plan's notes without repeats: a note of the baseline and of burns
+    (``prograde: ...``) becomes one that names them,
+    ``... (baseline, prograde)``."""
+    directions = {str(direction) for direction in BurnDirection}
+    sources: dict[str, list[str]] = {}
+    for note in notes:
+        head, colon, rest = note.partition(": ")
+        if colon and head in directions:
+            sources.setdefault(rest, []).append(head)
+        else:
+            sources.setdefault(note, []).append("baseline")
+    merged: list[str] = []
+    for note, of in sources.items():
+        if of == ["baseline"]:
+            merged.append(note)
+        elif len(of) == 1:
+            merged.append(f"{of[0]}: {note}")
+        else:
+            merged.append(f"{note} ({', '.join(of)})")
+    return merged
+
+
+def notes_of(outcome: ManeuverOutcome) -> list[str]:
+    """What is to know of an outcome's Pc: the notes of its baseline, its grid
+    and its burns, without repeats (:func:`merged_notes`)."""
+    notes = list(outcome.notes)
+    if outcome.grid is None:  # a grid's notes hold those of its burns
+        notes += (
+            f"{burn.direction}: {note}"
+            for burn in outcome.burns
+            for note in burn.option.notes
+        )
+    return merged_notes(notes)
 
 
 def rescreen_head(direction: BurnDirection, result: RescreenResult, label: str) -> str:

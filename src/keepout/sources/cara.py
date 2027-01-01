@@ -185,11 +185,9 @@ DILUTION_CDMS: Final[Mapping[str, CaraFile]] = {
 
 
 def commit_dir(cache: Path | None = None) -> Path:
-    """The folder of the cached files of :data:`CARA_COMMIT`.
-
-    ``<cache>/cara/<CARA_COMMIT>``, ``<cache>`` being ``cache``, else
-    ``$KEEPOUT_CACHE_DIR``, else the user cache directory; a file's copy is
-    at its :attr:`CaraFile.path` below it.
+    """The folder of the cached files of :data:`CARA_COMMIT`,
+    ``<cache>/cara/<CARA_COMMIT>``: a file's copy is at its
+    :attr:`CaraFile.path` below it.
 
     Parameters
     ----------
@@ -213,8 +211,7 @@ def fetch(
 ) -> Path:
     """A local, verified copy of ``file``, downloaded if needed.
 
-    A cached copy is reused only if its SHA-256 matches; otherwise it is
-    re-downloaded. The download is written atomically. A copy this process
+    A cached copy is reused only if its SHA-256 matches. A copy this process
     has already verified (or written) is not hashed again unless its inode,
     size or modification time changed.
 
@@ -226,11 +223,6 @@ def fetch(
         The cache directory, as for :func:`commit_dir`.
     download
         What downloads a URL's bytes; HTTPS with retries by default.
-
-    Returns
-    -------
-    pathlib.Path
-        The path of the verified copy.
 
     Raises
     ------
@@ -374,11 +366,6 @@ def load_xls_rows(path: Path) -> list[list[Cell]]:
     ----------
     path
         The .xls workbook.
-
-    Returns
-    -------
-    list[list[Cell]]
-        The cells of each row.
 
     Raises
     ------

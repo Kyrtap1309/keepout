@@ -202,11 +202,6 @@ def monte_carlo_options(suite: Suite, case_id: str, reference: float) -> CaseOpt
         The case's id within the suite.
     reference
         CARA's Monte Carlo Pc of the case, which sizes the sample count.
-
-    Returns
-    -------
-    CaseOptions
-        The number of samples and the seed.
     """
     wanted = MC_TARGET_HITS / reference if reference > 0.0 else MC_SAMPLES[1]
     samples = int(min(max(math.ceil(wanted), MC_SAMPLES[0]), MC_SAMPLES[1]))
@@ -256,11 +251,6 @@ def alfano_cases(alfano: Sequence[AlfanoInput]) -> list[ValidationCase]:
     alfano
         The Alfano (2009) cases, from
         :func:`~keepout.validation.cara_inputs.load_alfano_inputs`.
-
-    Returns
-    -------
-    list of ValidationCase
-        The cases.
     """
     cases: list[ValidationCase] = []
     for item in alfano:
@@ -296,11 +286,6 @@ def alfano_3d_cases(
     windows
         Half-width [s] of each case's window, by case number, from
         :func:`~keepout.validation.cara_inputs.load_alfano_windows`.
-
-    Returns
-    -------
-    list of ValidationCase
-        The cases.
     """
     return [
         ValidationCase(
@@ -321,13 +306,7 @@ def alfano_monte_carlo_cases(
 ) -> list[ValidationCase]:
     """Alfano (2009) cases 1-12 with CARA's two-body Monte Carlo reference.
 
-    Parameters as for :func:`alfano_3d_cases`.
-
-    Returns
-    -------
-    list of ValidationCase
-        The cases.
-    """
+    Parameters as for :func:`alfano_3d_cases`."""
     return [
         _monte_carlo_case(
             Suite.ALFANO_MONTE_CARLO,
@@ -356,11 +335,6 @@ def pc_method_cases(pc_method: Sequence[PcMethodInput]) -> list[ValidationCase]:
     pc_method
         The conjunctions of CARA's Pc method test set, from
         :func:`~keepout.validation.cara_inputs.load_pc_method_inputs`.
-
-    Returns
-    -------
-    list of ValidationCase
-        The cases.
     """
     return [
         ValidationCase(
@@ -379,13 +353,7 @@ def pc_method_3d_cases(pc_method: Sequence[PcMethodInput]) -> list[ValidationCas
     CARA's Coppola 3-D Pc is shown for information only: it is another
     method, and CARA's own table flags where it underestimates.
 
-    Parameters as for :func:`pc_method_cases`.
-
-    Returns
-    -------
-    list of ValidationCase
-        The cases.
-    """
+    Parameters as for :func:`pc_method_cases`."""
     return [
         ValidationCase(
             Suite.PC_METHOD_SET_3D,
@@ -405,13 +373,7 @@ def pc_method_monte_carlo_cases(
 ) -> list[ValidationCase]:
     """Test-set conjunctions whose CARA Monte Carlo Pc is at least ``MC_MIN_PC``.
 
-    Parameters as for :func:`pc_method_cases`.
-
-    Returns
-    -------
-    list of ValidationCase
-        The cases.
-    """
+    Parameters as for :func:`pc_method_cases`."""
     return [
         _monte_carlo_case(
             Suite.PC_METHOD_SET_MONTE_CARLO,
@@ -431,13 +393,7 @@ def load_non_pd_case(cache: Path | None = None) -> ValidationCase:
     Reference and tolerance as in CARA's ``Pc2D_Foster_UnitTest.m``
     (``testNonPositiveDefinite``, HBR 20 m).
 
-    Parameters as for :func:`load_all`.
-
-    Returns
-    -------
-    ValidationCase
-        The case.
-    """
+    Parameters as for :func:`load_all`."""
     path = cara.fetch(cara.NON_PD_CDM, cache=cache)
     conjunction = cdm.load(path).conjunction(combined_hard_body_radius=UNIT_TEST_HBR)
     return ValidationCase(
@@ -450,17 +406,12 @@ def load_non_pd_case(cache: Path | None = None) -> ValidationCase:
 
 
 def elrod_similar_to_3d_case() -> ValidationCase:
-    """Inline case ``testSimilarTo3D`` of CARA's ``PcElrod_UnitTest.m``.
+    """Inline case ``testSimilarTo3D`` of CARA's ``PcElrod_UnitTest.m`` (HBR 20
+    m).
 
-    Numbers transcribed from ``DistributedMatlab/ProbabilityOfCollision/
-    UnitTests/PcElrod_UnitTest.m`` lines 208-232 at the pinned commit
-    (ECI, m, m/s, HBR 20 m); the reference has 8 significant digits.
-
-    Returns
-    -------
-    ValidationCase
-        The case.
-    """
+    The reference has 8 significant digits.
+    :mod:`keepout.validation.unit_tests` holds the numbers and cites their
+    lines."""
     conjunction = similar_conjunction(
         lambda matrix: Covariance.from_position(matrix[:3, :3], "GCRF", NOMINAL_EPOCH)
     )
@@ -470,19 +421,14 @@ def elrod_similar_to_3d_case() -> ValidationCase:
 
 
 def hall_similar_to_2d_case() -> ValidationCase:
-    """Inline case ``testSimilarTo2D`` of CARA's ``Pc3D_Hall_UnitTest.m``.
+    """Inline case ``testSimilarTo2D`` of CARA's ``Pc3D_Hall_UnitTest.m`` (HBR
+    20 m).
 
-    The states of Elrod's ``testSimilarTo3D`` (:func:`elrod_similar_to_3d_case`)
-    with full 6x6 covariances, transcribed from
-    ``DistributedMatlab/ProbabilityOfCollision/UnitTests/Pc3D_Hall_UnitTest.m``
-    lines 131-145 at the pinned commit (ECI, m, m/s, HBR 20 m); the
-    reference has 8 significant digits and CARA's tolerance is 1e-3.
-
-    Returns
-    -------
-    ValidationCase
-        The case.
-    """
+    The states of Elrod's ``testSimilarTo3D``
+    (:func:`elrod_similar_to_3d_case`) with full 6x6 covariances. The reference
+    has 8 significant digits and CARA's tolerance is 1e-3.
+    :mod:`keepout.validation.unit_tests` holds the numbers and cites their
+    lines."""
     conjunction = similar_conjunction(
         lambda matrix: make_covariance(matrix, "GCRF", NOMINAL_EPOCH)
     )
@@ -500,18 +446,11 @@ def load_hall_2d3d_cases(cache: Path | None = None) -> list[ValidationCase]:
     """``test2D3DDisagreementCase`` of CARA's ``Pc3D_Hall_UnitTest.m``.
 
     ``OmitronTestCase_Test08_3DNc.cdm`` with HBR 20 m: CARA's 2-D Pc is
-    2.2660816e-20 and its 3-D Pc 1.9271201e-05 (tolerance 1e-3), transcribed
-    from ``DistributedMatlab/ProbabilityOfCollision/UnitTests/
-    Pc3D_Hall_UnitTest.m`` lines 107-122 (values on lines 108-111) at the
-    pinned commit.
+    2.2660816e-20 and its 3-D Pc 1.9271201e-05 (tolerance 1e-3).
+    :mod:`keepout.validation.unit_tests` holds the numbers and cites their
+    lines.
 
-    Parameters as for :func:`load_all`.
-
-    Returns
-    -------
-    list of ValidationCase
-        The cases.
-    """
+    Parameters as for :func:`load_all`."""
     path = cara.fetch(cara.HALL_3D_CDM, cache=cache)
     conjunction = cdm.load(path).conjunction(combined_hard_body_radius=UNIT_TEST_HBR)
     return [
@@ -539,13 +478,7 @@ def load_max_pc_cases(cache: Path | None = None) -> list[ValidationCase]:
     they do not conform to CCSDS. Frisbee's secondary covariance is unknown,
     as CARA's test passes zeros for it.
 
-    Parameters as for :func:`load_all`.
-
-    Returns
-    -------
-    list of ValidationCase
-        The cases.
-    """
+    Parameters as for :func:`load_all`."""
     primary, secondary = load_legacy_objects(
         cara.fetch(cara.FRISBEE_CDM, cache=cache), known=(True, False)
     )

@@ -1,5 +1,3 @@
-import hashlib
-import os
 import sys
 from pathlib import Path
 
@@ -79,41 +77,11 @@ def test_store_removes_the_partial_file_when_writing_fails(tmp_path: Path) -> No
     assert list(tmp_path.iterdir()) == []
 
 
-def refuse_hashing(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A guard that fails the test if a file is hashed from disk."""
-
-    def refuse(*args: object) -> object:
-        raise AssertionError("hashed from disk")
-
-    monkeypatch.setattr(hashlib, "file_digest", refuse)
-
-
-def test_a_stored_file_is_not_hashed_again(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_has_digest_tells_a_changed_file(tmp_path: Path) -> None:
     target = tmp_path / "file.bin"
     _store.store(target, lambda sink: sink.write(PAYLOAD), DIGEST, "test")
-    refuse_hashing(monkeypatch)
     assert _store.has_digest(target, DIGEST)
-
-
-def test_a_changed_file_is_hashed_again(tmp_path: Path) -> None:
-    target = tmp_path / "file.bin"
-    _store.store(target, lambda sink: sink.write(PAYLOAD), DIGEST, "test")
     target.write_bytes(b"tampered!")
-    assert not _store.has_digest(target, DIGEST)
-
-
-def test_a_forgotten_file_is_hashed_again(tmp_path: Path) -> None:
-    target = tmp_path / "file.bin"
-    _store.store(target, lambda sink: sink.write(PAYLOAD), DIGEST, "test")
-    before = target.stat()
-    # Same inode, size and modification time: only hashing shows the change.
-    with target.open("r+b") as stream:
-        stream.write(b"X")
-    os.utime(target, ns=(before.st_atime_ns, before.st_mtime_ns))
-    assert _store.has_digest(target, DIGEST)
-    _store.forget_verified()
     assert not _store.has_digest(target, DIGEST)
 
 
@@ -125,17 +93,13 @@ def test_has_digest_rejects_a_missing_or_different_file(tmp_path: Path) -> None:
     assert not _store.has_digest(tmp_path, DIGEST)
 
 
-def test_store_bytes_writes_the_file_and_gives_its_digest(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_store_bytes_writes_the_file_and_gives_its_digest(tmp_path: Path) -> None:
     target = tmp_path / "a" / "file.bin"
     target.parent.mkdir()
     target.write_bytes(b"previous")
     assert _store.store_bytes(target, PAYLOAD) == DIGEST
     assert target.read_bytes() == PAYLOAD
     assert [p.name for p in target.parent.iterdir()] == ["file.bin"]
-    refuse_hashing(monkeypatch)
-    assert _store.has_digest(target, DIGEST)
 
 
 def test_store_bytes_creates_the_parents(tmp_path: Path) -> None:

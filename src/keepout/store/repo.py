@@ -1,23 +1,14 @@
 """The conjunction store: a SQLite database of events, CDMs and results.
 
-CDMs are only added (:meth:`Store.ingest`): a message is stored once, by its
-``MESSAGE_ID``, and given again it is reported as already stored. Each CDM
-joins the stored event of its encounter, by the rule of
-:func:`keepout.events.group_events` (:class:`~keepout.events.EventBounds`):
-same objects (``OBJECT1``, ``OBJECT2`` by designator), TCAs within
-:data:`~keepout.events.DEFAULT_TCA_TOLERANCE`, no other ``CONJUNCTION_ID``.
-An event keeps the id its first CDM gave it
-(:func:`~keepout.events.stable_event_id`), however many CDMs follow.
+CDMs are only added (:meth:`Store.ingest`), each to the stored event of its
+encounter. A CDM's Pc observation is cached (:meth:`Store.refresh`) under the
+:func:`~keepout.store.codec.result_key` of its settings. An event's manoeuvre
+outcome (:meth:`Store.maneuver`) is cached on its latest CDM under its
+:func:`~keepout.store.codec.maneuver_key`.
 
-Each CDM's Pc observation is cached (:meth:`Store.refresh`) under the key of
-the settings it was computed with
-(:func:`~keepout.store.codec.result_key`); an event's manoeuvre outcome
-(:meth:`Store.maneuver`) is cached on its latest CDM under the key of the
-operator's settings and the catalog
-(:func:`~keepout.store.codec.maneuver_key`).
-
-What it is given and reports is in :mod:`keepout.store.inputs`; its reads
-in a session, shared with the job queue, in :mod:`keepout.store.queries`.
+What it is given and reports is in :mod:`keepout.store.inputs`; its reads in a
+session, shared with the job queue, in :mod:`keepout.store.queries`. The guide:
+``docs/store.md``.
 """
 
 from __future__ import annotations
@@ -316,12 +307,12 @@ class Store:
     @contextmanager
     def _errors(self) -> Generator[None]:
         """Database errors as :class:`~keepout.errors.StoreError` naming the
-        file, but a broken constraint (a bug, not the store's state).
+        file, except a broken constraint (a bug, not the store's state).
 
         Raises
         ------
         StoreError
-            On a database error but a broken constraint.
+            On any other database error.
         IntegrityError
             On a broken constraint.
         """
@@ -344,11 +335,6 @@ class Store:
         ------
         Session
             The session, rolled back and closed on exit.
-
-        Raises
-        ------
-        StoreError
-            If the database cannot be used, naming the file.
         """
         with self._errors(), Session(self.engine) as session:
             yield session
@@ -357,23 +343,16 @@ class Store:
     def write(self) -> Generator[Session]:
         """A session that writes, in one transaction.
 
-        The transaction starts on entry with ``BEGIN IMMEDIATE``, which takes
-        the write lock at once: a second writer waits for the first to finish
-        (up to :data:`~keepout.store.db.BUSY_TIMEOUT_MS`) instead of failing
-        on a lock upgrade
-        halfway through. Keep it short, e.g. compute Pc before it.
+        The transaction takes the write lock on entry (``BEGIN IMMEDIATE``): a
+        second writer waits for the first to finish (up to
+        :data:`~keepout.store.db.BUSY_TIMEOUT_MS`) instead of failing halfway
+        through. Keep it short, e.g. compute Pc before it.
 
         Yields
         ------
         Session
             The session, committed on a normal exit and rolled back on an
             exception. Its objects stay loaded after the commit.
-
-        Raises
-        ------
-        StoreError
-            If the database cannot be used, naming the file: e.g. the write lock held
-            by another connection past the busy timeout.
         """
         with (
             self._errors(),
@@ -389,15 +368,14 @@ class Store:
         """Store CDMs, each in its event; all of them or, on an error, none.
 
         The messages are taken in ``CREATION_DATE`` order (then by
-        ``MESSAGE_ID``), as :func:`~keepout.events.group_events` takes them,
-        in one write transaction. A message whose ``MESSAGE_ID`` is stored
-        with the same content (the same KVN, whatever the format read) is
-        reported as already stored. Any other joins the stored event (or one
-        made earlier in the ingest) of the same ``OBJECT1`` and ``OBJECT2``
-        whose TCAs, with its own, spread over no more than
+        ``MESSAGE_ID``). One stored already with the same content (the same
+        KVN, whatever the format read) is reported as already stored. Any other
+        joins the stored event of the same ``OBJECT1`` and ``OBJECT2`` whose
+        TCAs, with its own, spread over no more than
         :data:`~keepout.events.DEFAULT_TCA_TOLERANCE`, and whose
-        ``CONJUNCTION_ID``, if both give one, is its own; if there is none,
-        it starts a new event.
+        ``CONJUNCTION_ID``, if both give one, is its own. If there is none, it
+        starts a new event, which keeps the id it gives
+        (:func:`~keepout.events.stable_event_id`).
 
         Parameters
         ----------
@@ -409,18 +387,12 @@ class Store:
             into :attr:`catalog_dir`, named by their SHA-256, so later
             downloads do not replace them.
 
-        Returns
-        -------
-        IngestReport
-            The messages stored and already stored, and their events.
-
         Raises
         ------
         StoreError
             If a ``MESSAGE_ID`` is stored, or given earlier, with other
-            content; if a message fits more than one event (the message
-            names them); if a catalog file cannot be copied; or if the
-            database cannot be used.
+            content; if a message fits more than one event (the message names
+            them); or if a catalog file cannot be copied.
         SourceUnavailable
             If a catalog file is gone or cannot be read.
         ChecksumMismatch
@@ -513,20 +485,16 @@ class Store:
         """Compute and cache the Pc observations missing for ``settings``.
 
         Settings with the same :func:`~keepout.store.codec.result_key` share
-        their observations. The CDMs' texts are read 100 at a time, in short
-        read transactions, and each CDM is parsed just before its Pc is
-        computed, outside any transaction (in ``"auto"`` mode it can take up
-        to a minute): a refresh of the whole store holds some 100 texts at a
-        time, not every one. The observations are written in short
-        transactions of 100 observations or 1 s of computing, whichever
-        comes first, so that an interrupted refresh keeps most of what it
-        computed and other processes are not held up. One that another
-        process cached meanwhile, or of a CDM purged meanwhile, is not
-        written.
+        their observations. A Pc is computed outside any transaction (in
+        ``"auto"`` mode it can take up to a minute), so that other processes
+        are not held up. The observations are written every 100 or every second
+        of computing, whichever comes first, so an interrupted refresh keeps
+        most of them. One that another process cached meanwhile, or of a CDM
+        purged meanwhile, is not written.
 
-        If the settings give no hard-body radius, a CDM without ``HBR`` for
-        an object has no Pc: refreshing every event skips it (and reports
-        it), refreshing given events is an error.
+        If the settings give no hard-body radius, a CDM without ``HBR`` for an
+        object has no Pc: refreshing every event skips it (and reports it),
+        refreshing given events is an error.
 
         Parameters
         ----------
@@ -544,7 +512,7 @@ class Store:
         Raises
         ------
         StoreError
-            If an event is not in the store, or if the database cannot be used.
+            If an event is not in the store.
         HardBodyRadiusError
             If ``event_ids`` are given, the settings give no hard-body radius
             and a CDM of those events lacks ``HBR`` for an object (checked
@@ -565,31 +533,27 @@ class Store:
                 require_events(session, event_ids)
                 query = query.where(models.Cdm.event_id.in_(event_ids))
             missing = session.execute(query).all()
-        parsed = (cdm for _, cdm in self._parsed(missing))
-        lacking = lacking_hard_body_radius(settings, parsed)
         if event_ids is not None:
-            refuse_lacking_hard_body_radius(lacking)
-        skipped = tuple(MessageId(cdm.message_id) for cdm in lacking)
-        without_hbr = set(skipped)
-        todo = [(event_id, m) for event_id, m in missing if m not in without_hbr]
-        computed = (
-            observation_of(event_id, cdm, settings)
-            for event_id, cdm in self._parsed(todo)
-        )
-        written = sum(self._write(key, batch) for batch in batches(computed))
-        return RefreshReport(written, skipped)
+            parsed = (cdm for _, cdm in self._parsed(missing))
+            refuse_lacking_hard_body_radius(lacking_hard_body_radius(settings, parsed))
+        skipped: list[MessageId] = []
+
+        def computed() -> Iterator[PcObservation]:
+            for event_id, cdm in self._parsed(missing):
+                if lacking_hard_body_radius(settings, (cdm,)):
+                    skipped.append(MessageId(cdm.message_id))
+                else:
+                    yield observation_of(event_id, cdm, settings)
+
+        written = sum(self._write(key, batch) for batch in batches(computed()))
+        return RefreshReport(written, tuple(skipped))
 
     def _parsed(
         self, rows: Sequence[tuple[EventId, MessageId]]
     ) -> Iterator[tuple[EventId, Cdm]]:
-        """The stored CDMs of ``rows`` but those purged meanwhile, each parsed
-        when asked for, read a batch at a time.
-
-        Raises
-        ------
-        StoreError
-            If the database cannot be used.
-        """
+        """The stored CDMs of ``rows``, without those purged meanwhile, each
+        parsed when asked for. Their texts are read a batch at a time, so a
+        refresh of the whole store never holds them all."""
         size = computing.BATCH_SIZE
         for start in range(0, len(rows), size):
             chunk = rows[start : start + size]
@@ -606,7 +570,7 @@ class Store:
 
     def _write(self, key: str, observations: Sequence[PcObservation]) -> int:
         """Write observations under ``key`` in one write transaction (none if
-        there are none), but those of CDMs not stored and those cached; how
+        there are none), except those of CDMs not stored and those cached; how
         many it wrote."""
         payloads = [
             (observation.message_id, observation_to_json(observation))
@@ -623,10 +587,8 @@ class Store:
         the screening that issued the CDMs, so that :meth:`refresh` does not
         compute them again.
 
-        Each observation is cached under its
-        :attr:`~keepout.risk.PcObservation.message_id`, in one write
-        transaction. One of a CDM not stored, or already cached for
-        ``settings``, is not written.
+        One of a CDM not stored, or already cached for ``settings``, is not
+        written.
 
         Parameters
         ----------
@@ -640,11 +602,6 @@ class Store:
         -------
         int
             How many it cached.
-
-        Raises
-        ------
-        StoreError
-            If the database cannot be used.
         """
         return self._write(result_key(settings), list(observations))
 
@@ -678,7 +635,7 @@ class Store:
         CdmParseError
             If a stored CDM no longer parses (a store edited by hand).
         EventError
-            If the stored CDMs of an event no longer make one (likewise).
+            If the stored CDMs of an event no longer make one.
         """
         self.refresh(settings, event_ids=event_ids)
         with self.read() as session:
@@ -707,12 +664,10 @@ class Store:
         """A page of the stored events, each summed up
         (:mod:`keepout.store.summaries`).
 
-        It reads the store in one read transaction and computes no Pc: an
-        event whose CDM lacks its Pc for ``settings`` has no assessment.
-        The list filters and orders on each event's latest TCA of any of
-        its CDMs, which may differ from
-        :attr:`~keepout.store.EventSummary.tca` (its latest CDM's) by at most
-        :data:`~keepout.events.DEFAULT_TCA_TOLERANCE`.
+        It computes no Pc: an event whose CDM lacks its Pc for ``settings`` has
+        no assessment. The list filters and orders on the latest TCA of all an
+        event's CDMs, which may differ from its
+        :attr:`~keepout.store.EventSummary.tca`.
 
         Parameters
         ----------
@@ -741,12 +696,10 @@ class Store:
         ValueError
             If ``offset`` or ``limit`` is out of its bounds.
         StoreError
-            If a cached observation cannot be read, or the database cannot
-            be used.
+            If a cached observation cannot be read.
         CdmParseError
-            If the latest CDM of a listed event, parsed when its Pc rests
-            on an assumed covariance, no longer parses (a store edited by
-            hand).
+            If the latest CDM of a listed event, parsed when its Pc rests on an
+            assumed covariance, no longer parses (a store edited by hand).
         """
         check_page(offset, limit)
         with self.read() as session:
@@ -767,19 +720,14 @@ class Store:
         event_id
             The store's id of the event.
 
-        Returns
-        -------
-        ConjunctionEvent
-            The event and its CDMs.
-
         Raises
         ------
         StoreError
-            If there is no such event, or if the database cannot be used.
+            If there is no such event.
         CdmParseError
             If a stored CDM no longer parses (a store edited by hand).
         EventError
-            If the stored CDMs no longer make an event (likewise).
+            If the stored CDMs no longer make an event.
         """
         with self.read() as session:
             texts = texts_in(session, cdms_of(event_id))
@@ -797,22 +745,15 @@ class Store:
         event_ids
             The events to list (only their CDMs are read); all if ``None``.
 
-        Returns
-        -------
-        list of ConjunctionEvent
-            The events, by first TCA then id.
-
         Raises
         ------
         StoreError
-            If an event of ``event_ids`` is not in the store, or if the
-            database cannot be used.
+            If an event of ``event_ids`` is not in the store.
         CdmParseError
-            If a stored CDM of a listed event no longer parses (a store
-            edited by hand).
+            If a stored CDM of a listed event no longer parses (a store edited
+            by hand).
         EventError
-            If the stored CDMs of a listed event no longer make one
-            (likewise).
+            If the stored CDMs of a listed event no longer make one.
         """
         with self.read() as session:
             if event_ids is not None:
@@ -840,12 +781,11 @@ class Store:
         Raises
         ------
         StoreError
-            If a cached observation cannot be read, or the database cannot
-            be used.
+            If a cached observation cannot be read.
         CdmParseError
             If a stored CDM no longer parses (a store edited by hand).
         EventError
-            If the stored CDMs no longer make an event (likewise).
+            If the stored CDMs no longer make an event.
         """
         key = result_key(settings)
         with self.read() as session:
@@ -860,10 +800,10 @@ class Store:
 
     def plan_detail(self, event_id: str, settings: Settings) -> PlanDetail | None:
         """A stored event as its manoeuvre planner shows it, read in one
-        transaction: its CDMs (each parsed once), the CDM and key its plan
-        with ``settings`` is cached under (as :meth:`maneuver`), the plan
-        if it is cached, and its manoeuvre jobs (as
-        :meth:`~keepout.store.JobQueue.plan_jobs`). It plans nothing.
+        transaction: its CDMs, the CDM and key its plan with ``settings`` is
+        cached under (as :meth:`maneuver`), the plan if it is cached, and its
+        manoeuvre jobs (as :meth:`~keepout.store.JobQueue.plan_jobs`). It plans
+        nothing.
 
         Parameters
         ----------
@@ -882,15 +822,14 @@ class Store:
         Raises
         ------
         StoreError
-            If the cached plan cannot be read, or the database cannot be
-            used.
+            If the cached plan cannot be read.
         ValueError
             If a settings file cannot hold ``settings``, as
             :func:`~keepout.store.codec.maneuver_key`.
         CdmParseError
             If a stored CDM no longer parses (a store edited by hand).
         EventError
-            If the stored CDMs no longer make an event (likewise).
+            If the stored CDMs no longer make an event.
         """
         # Imported here: keepout.store loads no manoeuvre code until a plan
         # is read or written.
@@ -927,7 +866,7 @@ class Store:
         Raises
         ------
         StoreError
-            If there is no such event, or if the database cannot be used.
+            If there is no such event.
         """
         with self.read() as session:
             latest = require_latest_in(session, event_id)
@@ -957,27 +896,19 @@ class Store:
         Raises
         ------
         StoreError
-            If there is no such event, if the cached outcome cannot be read,
-            or if the database cannot be used.
+            If there is no such event, or if the cached outcome cannot be read.
         ValueError
             If a settings file cannot hold ``settings``, as
             :func:`~keepout.store.codec.maneuver_key`.
         CdmParseError
             If a stored CDM no longer parses (a store edited by hand).
         EventError
-            If the stored CDMs no longer make an event (likewise).
+            If the stored CDMs no longer make an event.
         """
-        from keepout.store.maneuver_codec import outcome_from_json
-
-        with self.read() as session:
-            slot = maneuver_slot_in(session, self.path.parent, event_id, settings)
-            if slot is None:
-                raise StoreError(no_event(event_id))
-            payload = cached_payload_in(session, *slot)
-            if payload is None:
-                return None
-            texts = texts_in(session, cdms_of(event_id))
-        return outcome_from_json(payload, parsed_event(event_id, texts))
+        detail = self.plan_detail(event_id, settings)
+        if detail is None:
+            raise StoreError(no_event(event_id))
+        return detail.outcome
 
     def save_maneuver(
         self, message_id: str, settings: Settings, outcome: ManeuverOutcome
@@ -1003,8 +934,6 @@ class Store:
 
         Raises
         ------
-        StoreError
-            If the database cannot be used.
         ValueError
             If a settings file cannot hold ``settings``, as
             :func:`~keepout.store.codec.maneuver_key`.
@@ -1025,25 +954,15 @@ class Store:
         ----------
         before
             The time; an event whose latest TCA is at it is not counted.
-
-        Returns
-        -------
-        int
-            The number of events.
-
-        Raises
-        ------
-        StoreError
-            If the database cannot be used.
         """
         with self.read() as session:
             return _count_before(session, before)
 
     def purge(self, before: Time) -> int:
         """Delete the events whose latest TCA is before a time, with their
-        CDMs, cached results and jobs, and the catalogs no CDM is left made from,
-        and every copy in :attr:`catalog_dir` no catalog refers to (also
-        those a failed ingest left).
+        CDMs, cached results and jobs. The catalogs that no CDM is left made
+        from go too, and every copy in :attr:`catalog_dir` that no catalog
+        refers to.
 
         Parameters
         ----------
@@ -1058,8 +977,7 @@ class Store:
         Raises
         ------
         StoreError
-            If the database cannot be used, or a catalog copy cannot be
-            deleted (the database is purged then).
+            If a catalog copy cannot be deleted (the database is purged then).
         """
         referenced = exists().where(models.Cdm.catalog_id == models.Catalog.id)
         with self.write() as session:
@@ -1071,8 +989,8 @@ class Store:
         return count
 
     def _delete_copies(self) -> None:
-        """Delete the copies in :attr:`catalog_dir` (named ``<sha256>…``)
-        whose digest no catalog refers to.
+        """Delete the copies in :attr:`catalog_dir` (named ``<sha256>…``) whose
+        digest no catalog refers to, also those a failed ingest left.
 
         It runs under the write lock: an ingest writes or reuses its copies
         under it too, so its row keeps the copy, or it writes it again.
@@ -1080,7 +998,7 @@ class Store:
         Raises
         ------
         StoreError
-            If a copy cannot be deleted, or the database cannot be used.
+            If a copy cannot be deleted.
         """
         if not self.catalog_dir.is_dir():
             return

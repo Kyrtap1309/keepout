@@ -5,9 +5,7 @@ import numpy as np
 import numpy.typing as npt
 
 SGP4_ERRORS: Final[dict[int, str]]
-WGS72OLD: Final[int]
 WGS72: Final[int]
-WGS84: Final[int]
 
 _Vector: TypeAlias = tuple[float, float, float]
 

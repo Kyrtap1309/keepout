@@ -17,13 +17,13 @@ say where.
 from __future__ import annotations
 
 import math
-from typing import TYPE_CHECKING, Final, cast, get_args
+from typing import TYPE_CHECKING, Final, cast
 
 import numpy as np
 from astropy.time import Time
 
 from keepout._json import boolean, integer, items, number, obj, text, texts
-from keepout._methods import Method
+from keepout._methods import METHOD_NAMES
 from keepout._validation import require_choice
 from keepout.errors import KeepoutError, StoreError
 from keepout.maneuver.outcome import ManeuverGrid, ManeuverOutcome, PlannedBurn
@@ -34,16 +34,13 @@ from keepout.screening import CloseApproach
 from keepout.state import StateVector
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
-
     from keepout._types import FloatArray, JsonValue
     from keepout.events import ConjunctionEvent
 
 __all__ = ["outcome_from_json", "outcome_to_json"]
 
-_METHODS: Final[tuple[Method, ...]] = get_args(Method)
 _SCALES: Final = ("tai", "tcb", "tcg", "tdb", "tt", "ut1", "utc")
-"""The time scales of astropy but ``local``, which has no Julian date."""
+"""The time scales of astropy except ``local``, which has no Julian date."""
 _LEVELS: Final = {level.key: level for level in RiskLevel}
 
 _UNREADABLE: Final = (
@@ -136,20 +133,10 @@ def _grid_json(grid: ManeuverGrid) -> dict[str, JsonValue]:
 
 
 def outcome_to_json(outcome: ManeuverOutcome) -> dict[str, JsonValue]:
-    """The JSON of an outcome, without its event.
+    """The JSON object of an outcome, without its event.
 
-    The JSON holds no NaN, so ``json.dumps(..., allow_nan=False)`` takes it.
-    A re-screen's burn is the burn it belongs to, and is not repeated.
-
-    Parameters
-    ----------
-    outcome
-        The outcome, from :func:`~keepout.maneuver.plan_event`.
-
-    Returns
-    -------
-    dict[str, JsonValue]
-        The JSON object.
+    It holds no NaN, so ``json.dumps(..., allow_nan=False)`` takes it. A re-
+    screen's burn is the burn it belongs to, and is not repeated.
     """
     return {
         "target_pc": _number(outcome.target_pc),
@@ -173,44 +160,14 @@ def outcome_to_json(outcome: ManeuverOutcome) -> dict[str, JsonValue]:
 # Each reader raises one of _UNREADABLE on JSON it cannot read.
 
 
-_VALUE: Final = "a value"
-"""How a reader's message names its value: this JSON's messages do not say
-where."""
-
-
-def _object(value: object) -> Mapping[str, object]:
-    """``value``, a JSON object."""
-    return obj(value, _VALUE)
-
-
-def _list(value: object) -> list[object]:
-    """``value``, a JSON array."""
-    return items(value, _VALUE)
-
-
 def _float(value: object) -> float:
     """``value``, a number, or NaN for ``null``."""
-    return math.nan if value is None else number(value, _VALUE)
-
-
-def _int(value: object) -> int:
-    """``value``, an integer."""
-    return integer(value, _VALUE)
-
-
-def _bool(value: object) -> bool:
-    """``value``, ``true`` or ``false``."""
-    return boolean(value, _VALUE)
-
-
-def _texts(value: object) -> tuple[str, ...]:
-    """``value``, a list of strings."""
-    return texts(value, _VALUE)
+    return math.nan if value is None else number(value)
 
 
 def _array(value: object, ndim: int) -> FloatArray:
     """``value``, nested lists of numbers (``null`` for NaN) ``ndim`` deep."""
-    rows = _list(value)
+    rows = items(value)
     if not rows:
         return np.empty((0,) * ndim, dtype=np.float64)
     if ndim == 1:
@@ -219,7 +176,7 @@ def _array(value: object, ndim: int) -> FloatArray:
 
 
 def _time(value: object) -> Time:
-    data = _object(value)
+    data = obj(value)
     scale = require_choice(data["scale"], _SCALES, "time scale")
     jd1, jd2 = _float(data["jd1"]), _float(data["jd2"])
     if not (math.isfinite(jd1) and math.isfinite(jd2)):
@@ -228,19 +185,19 @@ def _time(value: object) -> Time:
 
 
 def _state(value: object) -> StateVector:
-    data = _object(value)
+    data = obj(value)
     epoch = _time(data["epoch"])
     return StateVector(epoch, _array(data["r"], 1), _array(data["v"], 1), "GCRF")
 
 
 def _new(value: object) -> NewApproach:
-    data = _object(value)
-    approach = _object(data["approach"])
+    data = obj(value)
+    approach = obj(data["approach"])
     level = require_choice(data["level"], tuple(_LEVELS), "risk level")
     return NewApproach(
         approach=CloseApproach(
-            _int(approach["primary_number"]),
-            _int(approach["secondary_number"]),
+            integer(approach["primary_number"]),
+            integer(approach["secondary_number"]),
             _state(approach["primary_state"]),
             _state(approach["secondary_state"]),
         ),
@@ -250,46 +207,46 @@ def _new(value: object) -> NewApproach:
 
 
 def _option(value: object) -> ManeuverOption:
-    data = _object(value)
+    data = obj(value)
     return ManeuverOption(
         burn_lead=_float(data["burn_lead"]),
         delta_v=_float(data["delta_v"]),
         pc=_float(data["pc"]),
         range_at_tca=_float(data["range_at_tca"]),
-        method=require_choice(data["method"], _METHODS, "method"),
-        meets_target=_bool(data["meets_target"]),
-        notes=_texts(data["notes"]),
+        method=require_choice(data["method"], METHOD_NAMES, "method"),
+        meets_target=boolean(data["meets_target"]),
+        notes=texts(data["notes"]),
     )
 
 
 def _rescreen(value: object, option: ManeuverOption) -> RescreenResult:
-    data = _object(value)
-    start, end = (_time(item) for item in _list(data["window"]))
+    data = obj(value)
+    start, end = (_time(item) for item in items(data["window"]))
     event_range = data["event_range"]
     return RescreenResult(
         option=option,
-        new_approaches=tuple(_new(item) for item in _list(data["new_approaches"])),
+        new_approaches=tuple(_new(item) for item in items(data["new_approaches"])),
         closer_approaches=tuple(
-            _new(item) for item in _list(data["closer_approaches"])
+            _new(item) for item in items(data["closer_approaches"])
         ),
-        event_returns=tuple(_new(item) for item in _list(data["event_returns"])),
+        event_returns=tuple(_new(item) for item in items(data["event_returns"])),
         event_range=None if event_range is None else _float(event_range),
         window=(start, end),
-        catalog_objects=_int(data["catalog_objects"]),
-        secondary_screened=_bool(data["secondary_screened"]),
-        skipped_objects=_int(data["skipped_objects"]),
+        catalog_objects=integer(data["catalog_objects"]),
+        secondary_screened=boolean(data["secondary_screened"]),
+        skipped_objects=integer(data["skipped_objects"]),
     )
 
 
 def _burn(value: object) -> PlannedBurn:
-    data = _object(value)
+    data = obj(value)
     option = _option(data["option"])
     found = data["rescreen"]
     return PlannedBurn(option, None if found is None else _rescreen(found, option))
 
 
 def _grid(value: object) -> ManeuverGrid:
-    data = _object(value)
+    data = obj(value)
     return ManeuverGrid(
         burn_leads=_array(data["burn_leads"], 1),
         delta_v=_array(data["delta_v"], 1),
@@ -299,33 +256,22 @@ def _grid(value: object) -> ManeuverGrid:
 
 
 def _outcome(value: object, event: ConjunctionEvent) -> ManeuverOutcome:
-    data = _object(value)
+    data = obj(value)
     grid, label = data["grid"], data["catalog_label"]
     return ManeuverOutcome(
         event=event,
         target_pc=_float(data["target_pc"]),
         baseline=_option(data["baseline"]),
-        notes=_texts(data["notes"]),
-        burns=tuple(_burn(item) for item in _list(data["burns"])),
+        notes=texts(data["notes"]),
+        burns=tuple(_burn(item) for item in items(data["burns"])),
         grid=None if grid is None else _grid(grid),
-        catalog_label=None if label is None else text(label, _VALUE),
+        catalog_label=None if label is None else text(label),
     )
 
 
 def outcome_from_json(data: object, event: ConjunctionEvent) -> ManeuverOutcome:
-    """The outcome of its JSON (:func:`outcome_to_json`) and its event.
-
-    Parameters
-    ----------
-    data
-        The JSON, as :func:`json.loads` returns it.
-    event
-        The event planned, which the JSON does not hold.
-
-    Returns
-    -------
-    ManeuverOutcome
-        The outcome.
+    """The outcome of its JSON (:func:`outcome_to_json`) and the event planned,
+    which the JSON does not hold.
 
     Raises
     ------

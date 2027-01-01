@@ -130,11 +130,6 @@ class Thresholds:
         ----------
         value
             A Pc, e.g. from :meth:`value_of`.
-
-        Returns
-        -------
-        RiskLevel
-            The level that ``value`` reaches.
         """
         if value >= self.red_from:
             return RiskLevel.RED

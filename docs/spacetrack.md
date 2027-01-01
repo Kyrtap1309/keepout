@@ -138,8 +138,8 @@ contacting Space-Track. If there is no cached copy, it raises
 wait, and the command line prints when to try again. `max_age` (the seconds
 a cached copy is used) can be longer than the interval, not shorter.
 
-The ledger is per cache directory. Processes sharing one share the limits, but two sending at
-the same instant could both send.
+The ledger is per cache directory, and processes that share one share its
+limits: of two that ask at the same time, one sends.
 
 Space-Track asks that a scheduled hourly `gp` query runs at a random minute,
 not at the top or bottom of the hour; pick one for a cron job.

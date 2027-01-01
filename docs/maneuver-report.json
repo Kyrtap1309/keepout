@@ -110,7 +110,7 @@
         "method": "foster",
         "meets_target": true,
         "notes": [
-          "2-D Pc assumptions questionable: the encounter lasts about 8.4e+03 s, 9.7% of the primary's orbital period (limit 1%); a 3-D Pc may differ"
+          "2-D Pc assumptions questionable: the encounter lasts about 8402 s, 9.7% of the primary's orbital period (limit 1%); a 3-D Pc may differ"
         ]
       },
       "retrograde": {
@@ -121,11 +121,11 @@
         "method": "foster",
         "meets_target": true,
         "notes": [
-          "2-D Pc assumptions questionable: the encounter lasts about 7.17e+03 s, 8.3% of the primary's orbital period (limit 1%); a 3-D Pc may differ"
+          "2-D Pc assumptions questionable: the encounter lasts about 7168 s, 8.3% of the primary's orbital period (limit 1%); a 3-D Pc may differ"
         ]
       },
       "notes": [
-        "2-D Pc assumptions questionable: the encounter lasts about 2.51e+03 s, 2.9% of the primary's orbital period (limit 1%); a 3-D Pc may differ",
+        "2-D Pc assumptions questionable: the encounter lasts about 2515 s, 2.9% of the primary's orbital period (limit 1%); a 3-D Pc may differ",
         "the covariances of primary (44476) and secondary (55841) are known only in position (zero velocity block): the 3-D methods need the velocity uncertainty, so the 2-D Pc is used",
         "every Pc rests on an assumed covariance (COVARIANCE_METHOD = DEFAULT)",
         "drag is off: the CDM gives the primary no positive CD_AREA_OVER_MASS",

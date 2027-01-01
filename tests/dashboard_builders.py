@@ -9,7 +9,7 @@ from typing import Final, Protocol
 import pytest
 from alembic import command
 from astropy.time import Time
-from sqlalchemy import create_engine
+from builders import migrate
 from streamlit.testing.v1 import AppTest
 from streamlit.testing.v1.element_tree import Block, Dataframe, Node
 
@@ -97,9 +97,4 @@ def shown(app: AppTest) -> str:
 def downgrade_store(path: Path, revision: str) -> None:
     """Take the store at ``path`` down to ``revision`` of its schema, as an
     older keepout left it."""
-    engine = create_engine(f"sqlite:///{path}")
-    try:
-        with engine.begin() as connection:
-            command.downgrade(store_db._config(connection), revision)
-    finally:
-        engine.dispose()
+    migrate(path, command.downgrade, revision)

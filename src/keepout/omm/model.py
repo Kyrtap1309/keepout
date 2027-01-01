@@ -1,9 +1,7 @@
 """In-memory Orbit Mean-Elements Message: one object's SGP4 mean elements.
 
 An :class:`Omm` holds what the 18th Space Defense Squadron publishes for one
-cataloged object as general perturbations (GP) data, read from CCSDS OMM
-(CCSDS 502.0-B-3) or CelesTrak's CSV and JSON: the object's identity and its
-SGP4/SDP4 mean elements in SI units.
+cataloged object as general perturbations (GP) data, in SI units.
 :func:`keepout.propagation.satrec_of` initialises SGP4 from it exactly as
 :func:`sgp4.omm.initialize` does from the message.
 """
@@ -176,17 +174,15 @@ class Omm:
         """The message text of every keyword, in CCSDS units.
 
         Keys are in CelesTrak's CSV column order (see
-        :data:`~keepout.omm.keywords.KEYWORDS`); each number is the shortest
-        text that reads back as the stored value, so the values of a message
-        read by keepout are given back as written, up to formatting
-        (``.00245948`` becomes ``0.00245948``).
+        :data:`~keepout.omm.keywords.KEYWORDS`). Each number is the shortest text
+        that reads back as the stored value, so a message's values are given back as
+        written, up to formatting (``.00245948`` becomes ``0.00245948``).
 
-        The ``EPOCH`` text does not depend on the ``precision`` of the
-        stored :class:`~astropy.time.Time`. By default it has the fewest
-        fractional-second digits, at least six (microseconds), that read
-        back as the stored epoch exactly; an epoch that no text of up to
-        nine digits (nanoseconds, the most astropy writes) holds exactly is
-        written to the nanosecond.
+        By default the ``EPOCH`` text has the fewest fractional-second digits, six
+        to nine, that read back as the stored epoch exactly, whatever the
+        ``precision`` of the stored :class:`~astropy.time.Time`. An epoch that nine
+        digits (nanoseconds, the most astropy writes) do not hold exactly is written
+        to the nanosecond.
 
         Parameters
         ----------
@@ -195,11 +191,6 @@ class Omm:
             (0 to 9) instead, rounded: :data:`SGP4_EPOCH_DIGITS` for the
             microseconds :func:`sgp4.omm.initialize` and CelesTrak's formats
             take.
-
-        Returns
-        -------
-        dict[str, str]
-            Each keyword's text, by keyword.
         """
         values = {
             keyword.name: format_value(keyword, getattr(self, attribute))[0]

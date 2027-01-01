@@ -13,12 +13,12 @@ Predicates (:func:`result_under`, :func:`cached`, :func:`cdms_of`,
 from __future__ import annotations
 
 from collections import defaultdict
-from typing import TYPE_CHECKING, Final, TypeVarTuple, cast
+from typing import TYPE_CHECKING, Final
 
 from astropy.time import Time
 from sqlalchemy import and_, exists, func, or_, select
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
-from sqlalchemy.orm import aliased
+from sqlalchemy.orm import aliased, selectinload
 
 from keepout.errors import StoreError
 from keepout.sources.catalog import CatalogFileRef, CatalogReference
@@ -43,7 +43,7 @@ if TYPE_CHECKING:
 __all__ = [
     "NEWEST_FIRST",
     "active",
-    "active_job_in",
+    "active_plan_in",
     "active_refresh_in",
     "cached",
     "cached_payload_in",
@@ -51,11 +51,10 @@ __all__ = [
     "cdms_of",
     "insert_results_in",
     "is_cached_in",
+    "lacks_result_in",
     "latest_in",
     "maneuver_slot_in",
-    "message_ids_in",
     "no_event",
-    "oldest_first",
     "payloads_in",
     "pinned_in",
     "plan_jobs_in",
@@ -66,8 +65,6 @@ __all__ = [
     "save_maneuver_in",
     "texts_in",
 ]
-
-_Ts = TypeVarTuple("_Ts")
 
 NEWEST_FIRST: Final = (models.Job.created_at.desc(), models.Job.id.desc())
 """The order of jobs listed newest first."""
@@ -118,7 +115,7 @@ def insert_results_in(
     payloads: Sequence[tuple[str, Mapping[str, JsonValue]]],
 ) -> int:
     """Write results under ``key``, each a CDM's ``MESSAGE_ID`` and its
-    payload, but those of CDMs not stored (e.g. purged meanwhile) and those
+    payload, except those of CDMs not stored (e.g. purged meanwhile) and those
     already cached; how many it wrote."""
     given = {message_id for message_id, _ in payloads}
     stored = set(
@@ -193,28 +190,10 @@ def cdms_of(event_id: str, *, until: str | None = None) -> ColumnElement[bool]:
     )
 
 
-def oldest_first(
-    query: Select[*_Ts], cdms: ColumnElement[bool], *, lacking: str | None = None
-) -> Select[*_Ts]:
-    """``query`` of ``cdms``, by ``CREATION_DATE`` then ``MESSAGE_ID``; only
-    those without a result under ``lacking`` if given."""
-    if lacking is not None:
-        query = query.where(~cached(lacking))
-    return query.where(cdms).order_by(models.Cdm.creation_date, models.Cdm.message_id)
-
-
-def message_ids_in(
-    session: Session,
-    event_id: str,
-    *,
-    until: str | None = None,
-    lacking: str | None = None,
-) -> tuple[MessageId, ...]:
-    """The ``MESSAGE_ID`` of an event's CDMs, oldest first: up to ``until``
-    and without a result under ``lacking`` if given (:func:`oldest_first`)."""
-    cdms = cdms_of(event_id, until=until)
-    query = oldest_first(select(models.Cdm.message_id), cdms, lacking=lacking)
-    return tuple(session.scalars(query))
+def lacks_result_in(session: Session, event_id: str, key: str) -> bool:
+    """Whether a CDM of an event has no result cached under ``key``."""
+    found = exists().where(cdms_of(event_id), ~cached(key))
+    return bool(session.scalar(select(found)))
 
 
 def texts_in(session: Session, cdms: ColumnElement[bool]) -> Sequence[str]:
@@ -253,25 +232,16 @@ def catalog_in(
 ) -> CatalogReference | None:
     """The catalog a stored CDM was made from, its paths under ``base`` (the
     store's directory); ``None`` if it was made from none."""
-    # The outer join's file is None for a catalog of no file, which the
-    # column's type does not say.
-    rows = cast(
-        "Sequence[tuple[str, models.CatalogFile | None]]",
-        session.execute(
-            select(models.Catalog.label, models.CatalogFile)
-            .select_from(models.Cdm)
-            .join(models.Catalog, models.Cdm.catalog_id == models.Catalog.id)
-            .outerjoin(
-                models.CatalogFile, models.CatalogFile.catalog_id == models.Catalog.id
-            )
-            .where(models.Cdm.message_id == message_id)
-            .order_by(models.CatalogFile.id)
-        ).all(),
+    catalog = session.scalar(
+        select(models.Catalog)
+        .join(models.Cdm, models.Cdm.catalog_id == models.Catalog.id)
+        .where(models.Cdm.message_id == message_id)
+        .options(selectinload(models.Catalog.files))
     )
-    if not rows:
+    if catalog is None:
         return None
     return CatalogReference(
-        rows[0][0],
+        catalog.label,
         tuple(
             CatalogFileRef(
                 file.name,
@@ -280,8 +250,7 @@ def catalog_in(
                 url=file.url,
                 retrieved=file.retrieved,
             )
-            for _, file in rows
-            if file is not None
+            for file in catalog.files
         ),
     )
 
@@ -318,7 +287,7 @@ def pinned_in(
     CdmParseError
         If a stored CDM no longer parses (a store edited by hand).
     EventError
-        If the stored CDMs no longer make an event (likewise).
+        If the stored CDMs no longer make an event.
     """
     if message_id is None:
         pinned = require_latest_in(session, event_id)
@@ -464,22 +433,20 @@ def _active_kinds(
     return dict(rows)
 
 
-def _jobs_of(kind: JobKind, message_id: str, key: str) -> Select[models.Job]:
-    """The jobs of ``kind``, ``message_id`` and ``key``."""
+def _plans_of(message_id: str, key: str) -> Select[models.Job]:
+    """The ``maneuver`` jobs of ``message_id`` and ``key``."""
     return select(models.Job).where(
-        models.Job.kind == kind,
+        models.Job.kind == JobKind.MANEUVER,
         models.Job.message_id == message_id,
         models.Job.key == key,
     )
 
 
-def active_job_in(
-    session: Session, kind: JobKind, message_id: str, key: str
-) -> Job | None:
-    """The oldest queued or running job of ``kind``, ``message_id`` and
+def active_plan_in(session: Session, message_id: str, key: str) -> Job | None:
+    """The oldest queued or running ``maneuver`` job of ``message_id`` and
     ``key``."""
     row = session.scalars(
-        _jobs_of(kind, message_id, key)
+        _plans_of(message_id, key)
         .where(models.Job.status.in_(ACTIVE_STATUSES))
         .order_by(models.Job.id)
         .limit(1)
@@ -493,16 +460,15 @@ def plan_jobs_in(
     """An event's manoeuvre jobs: those still queued or running, and the one
     of ``message_id`` (its latest CDM) and ``key`` (the plan's
     :func:`~keepout.store.codec.maneuver_key`), active or else newest."""
-    maneuver = JobKind.MANEUVER
-    current = active_job_in(session, maneuver, message_id, key)
+    current = active_plan_in(session, message_id, key)
     if current is None:
         newest = session.scalars(
-            _jobs_of(maneuver, message_id, key).order_by(*NEWEST_FIRST).limit(1)
+            _plans_of(message_id, key).order_by(*NEWEST_FIRST).limit(1)
         ).one_or_none()
         current = None if newest is None else Job.of(newest)
     rows = session.scalars(
         select(models.Job)
-        .where(active(maneuver, event_ids=[event_id]))
+        .where(active(JobKind.MANEUVER, event_ids=[event_id]))
         .order_by(*NEWEST_FIRST)
     )
     return PlanJobs(tuple(Job.of(row) for row in rows), current)

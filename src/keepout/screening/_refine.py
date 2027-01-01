@@ -1,7 +1,10 @@
 """The minima of a pair in the grid intervals that passed the sieves of
-:class:`~keepout.screening.tca.ApproachSearch`: ``f = rho . drho/dt`` from
-positions, its roots, and the failures found on the way (see
-:mod:`keepout.screening.tca`)."""
+:class:`~keepout.screening.tca.ApproachSearch`.
+
+They are the roots of ``f = rho . drho/dt``, with ``rho`` the relative
+position and ``f`` computed from positions only. The method is in "The search
+and its guarantee" in ``docs/screening.md``.
+"""
 
 from __future__ import annotations
 
@@ -275,22 +278,19 @@ def minima_inside_volume(
     tcas: FloatArray,
     errors: ErrorArray,
     states: tuple[FloatArray, ...],
-    failed: Failed | None,
 ) -> list[RangeMinimum]:
     """The minima of a pair in one interval: those of its TCAs (states at
     each given) at which the other object is inside the primary's
     ``volume``.
 
-    Raises, as if each TCA's state were propagated after its root was
-    found, :class:`Failed` for the first TCA whose state failed, else the
-    failure that stopped the search for roots (``failed``).
+    Raises :class:`Failed` for the first TCA whose state failed.
     """
+    if tcas.size == 0:  # most intervals of a pair that flies together
+        return []
     bad = np.flatnonzero(np.any(errors != NO_ERROR, axis=0))
     if bad.size > 0:
         rows = slice(int(bad[0]), int(bad[0]) + 1)
         require_no_failure(errors[0, rows], errors[1, rows], tcas[rows])
-    if failed is not None:
-        raise failed
     r_primary, v_primary, r_secondary, v_secondary = states
     inside = volume.contains_position(r_primary, v_primary, r_secondary)
     rho = r_secondary - r_primary

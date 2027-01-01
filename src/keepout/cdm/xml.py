@@ -4,10 +4,9 @@ The reader flattens grouping elements, so it accepts CCSDS 508.0-B-1 messages
 with or without the ``ndm:`` namespace (Technical Corrigendum 2) and CDM 2.0
 groups such as ``physicalParameters`` and ``userDefinedParameters``.
 ``<USER_DEFINED parameter="NAME">`` becomes the keyword ``USER_DEFINED_NAME``,
-as in KVN; the schema lets ``NAME`` be any text, which is kept as written
-(KVN holds only upper-case names). DOCTYPE declarations are rejected: CDMs
-never need them, and refusing them rules out entity-expansion attacks. No XSD
-validation is performed.
+as in KVN. The schema lets ``NAME`` be any text, which is kept as written
+(KVN holds only upper-case names). DOCTYPE declarations are refused, and no
+XSD validation is performed.
 """
 
 from __future__ import annotations
@@ -87,11 +86,6 @@ def loads(text: str) -> Cdm:
     text
         The message: one CDM as NDM/XML, version 1.0 or 2.0.
 
-    Returns
-    -------
-    Cdm
-        The message in ``text``.
-
     Raises
     ------
     CdmParseError
@@ -131,10 +125,10 @@ def _groups(
 ) -> list[tuple[str, ...]]:
     """XML group path of each field.
 
-    Known keywords use the table; ``USER_DEFINED_*`` go to
-    ``userDefinedParameters``; other unknown keywords stay in the group of the
-    field before them; comments take the group of the field after them
-    (trailing comments the group of the last field).
+    Known keywords use the table, and ``USER_DEFINED_*`` go to
+    ``userDefinedParameters``. Other unknown keywords stay in the group of the
+    field before them. Comments take the group of the field after them (trailing
+    comments the group of the last field).
     """
     table = KEYWORDS[kind]
     # CDM 2.x renamed the group of the physical parameters.
@@ -225,11 +219,6 @@ def dumps(cdm: Cdm) -> str:
         The message, e.g. from :func:`~keepout.cdm.load` or
         :func:`~keepout.cdm.make_cdm`.
 
-    Returns
-    -------
-    str
-        The NDM/XML text of the message.
-
     Raises
     ------
     CdmWriteError
@@ -263,11 +252,6 @@ def load(path: str | Path) -> Cdm:
     ----------
     path
         File to read.
-
-    Returns
-    -------
-    Cdm
-        The message in the file.
     """
     return CDM.load(path, loads)
 

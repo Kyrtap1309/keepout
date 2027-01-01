@@ -48,7 +48,6 @@ from __future__ import annotations
 import argparse
 import datetime
 import functools
-import hashlib
 import re
 import sys
 import zipfile
@@ -66,6 +65,7 @@ from keepout.errors import OmmParseError
 from keepout.omm import deduplicate, tle
 from keepout.omm.celestrak import dumps_csv
 from keepout.screening import MAX_AGE, ScreeningVolume, screen
+from keepout.sources._store import sha256_of
 from keepout.units import KM
 
 if TYPE_CHECKING:
@@ -363,11 +363,6 @@ class Inputs:
     omms: tuple[Omm, ...]
 
 
-def _sha256(path: Path) -> str:
-    with path.open("rb") as file:
-        return hashlib.file_digest(file, "sha256").hexdigest()
-
-
 def inputs_from_bulk(path: Path, *, workers: int | None = None) -> Inputs:
     """The inputs, from the bulk zip at ``path``.
 
@@ -385,7 +380,7 @@ def inputs_from_bulk(path: Path, *, workers: int | None = None) -> Inputs:
     bulk: Bulk = {
         "file": path.name,
         "bytes": path.stat().st_size,
-        "sha256": _sha256(path),
+        "sha256": sha256_of(path),
         "member": info.filename,
         "member_bytes": info.file_size,
         "counts": read.counts,
@@ -477,14 +472,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     build.add_argument("--workers", type=positive, default=None)
     args = parser.parse_args(argv)
-    building = args.command == "build"
     return snapshot_files.build_or_verify(
-        raw=args.raw if building else None,
+        raw=args.raw,
         data=args.data,
-        check=building and args.check,
-        from_raw=functools.partial(inputs_from_bulk, workers=args.workers)
-        if building
-        else inputs_from_data,
+        check=args.check,
+        from_raw=lambda path: inputs_from_bulk(path, workers=args.workers),
         from_data=inputs_from_data,
         files=stored_files,
         tool=TOOL,

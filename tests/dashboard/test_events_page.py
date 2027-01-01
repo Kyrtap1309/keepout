@@ -65,7 +65,7 @@ def test_events_list_shows_rows(app_test: OpenApp, seed_db: Path) -> None:
         assert row["Risk"] == text.assessment_text(summary.assessment)
         assert row["CDMs"] == summary.cdm_count
         assert row["Manoeuvre"] == f"planner?event={summary.event_id}"
-    assert [caption.value for caption in app.caption] == ["Events 1 to 7 of 7"]
+    assert [caption.value for caption in app.caption] == ["7 events"]
 
 
 def test_a_pc_has_two_exponent_digits(app_test: OpenApp) -> None:

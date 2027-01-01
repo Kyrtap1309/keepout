@@ -322,7 +322,7 @@ application better. In the first example, this leaves out the sets more
 than 7 days old at the end of the window:
 
 ```python
-result = screen(iss, catalog, start, max_age=7 * 86400.0, workers=4)
+result = screen(primaries, catalog, start, max_age=7 * 86400.0, workers=4)
 ```
 
 ??? note "Implementation: why 30 days and 3 days"
@@ -359,29 +359,34 @@ filter or sieve drops an approach the brute-force search finds.
       ranges at the two ends of an interval of length *h* add up to more than
       2*R* + *V h* (*R* the volume's bounding radius) cannot come within *R*
       in between.
-    - **Chord sieve.** With *A* a bound on the relative acceleration (the
-      gravity gradient, 2μ/*r*³ at the lowest radius *r* on the segment
-      joining the objects, 5 % added for the zonal terms, times the largest
-      range over the interval, or at most the sum of both gravities; plus
-      twice the 1 m/s² bound on the other accelerations: drag, the Sun and
-      Moon, SGP4's own terms), the relative position stays within *A h*²/8
-      of the straight line between its two end points; if that line does not
-      come within *R* + *A h*²/8 of the primary, neither does the pair. The
-      largest range is the smaller of the speed sieve's bound,
-      (|ρ*a*| + |ρ*b*| + *V h*)/2, and the chord's own,
-      max(|ρ*a*|, |ρ*b*|) + *A h*²/8.
+    - **Chord sieve.** Let *A* be a bound on the relative acceleration. Then
+      the relative position stays within *A h*²/8 of the straight line
+      between its two end points. If that line does not come within
+      *R* + *A h*²/8 of the primary, neither does the pair.
+
+        *A* has two parts. The first is the gravity gradient times the
+        largest range over the interval, or at most the sum of both
+        gravities. The gradient is 2μ/*r*³ at the lowest radius *r* on the
+        segment joining the objects, with 5 % added for the zonal terms. The
+        second is twice the 1 m/s² bound on the other accelerations: drag,
+        the Sun and Moon, SGP4's own terms.
+
+        The largest range is the smaller of the speed sieve's bound,
+        (|ρ*a*| + |ρ*b*| + *V h*)/2, and the chord's own,
+        max(|ρ*a*|, |ρ*b*|) + *A h*²/8.
 
     In an interval that passes, a minimum of the range is a root of
     ρ·dρ/dt (ρ the relative position), found with Brent's method to 1 µs.
     dρ/dt comes from positions by a central difference, not from SGP4's
     velocities. SGP4's velocity is not exactly the derivative of its position
     (by up to 12 m/s), which would move the TCA of a slow pair by seconds. The
-    states reported at TCA are SGP4's own, velocities included. Within two
-    difference steps of the window's ends, where a central difference would
-    take positions outside the window, a one-sided fourth-order difference
-    over five positions inside it is used instead: an SGP4 error just
-    outside the window (an object decaying a second after it) is not the
-    object's.
+    states reported at TCA are SGP4's own, velocities included.
+
+    Near the window's ends a central difference would need positions outside
+    the window. Within two difference steps of an end, a one-sided
+    fourth-order difference over five positions inside it is used instead.
+    So an SGP4 error just outside the window, such as an object decaying a
+    second after it, does not count against the object.
 
     ρ·dρ/dt is increasing over an interval when the relative velocity, which
     stays within *A h*/2 of the chord velocity *c* = (ρ*b* − ρ*a*)/*h*,
@@ -412,9 +417,9 @@ filter or sieve drops an approach the brute-force search finds.
   or already rising at its start, has its minimum outside. Consecutive
   windows therefore find the minima of their union, each once.
 - **Inside the volume at TCA.** For an ellipsoid, a pass that crosses the
-  volume away from its closest point does not count: with a flat volume
-  (400 m radial, tens of kilometres in-track), a pair can enter it without
-  its point of closest approach being inside.
+  volume away from its closest point does not count. A pair can enter a flat
+  volume (400 m radial, tens of kilometres in-track) without its point of
+  closest approach being inside.
 - **Docked spacecraft.** CelesTrak gives docked spacecraft the element set
   of their station. A pair at exactly the same position is taken as one
   object, with no approach.
@@ -484,7 +489,7 @@ Space-Track.org with a free account.
   objects). Against the frozen full catalog (31 930 objects, Space-Track,
   2026-10-15) they take 13 s and find 866 approaches in the 5 km sphere.
   The target is under 60 s. `tools/screening_benchmark.py` writes the full
-  tables to the [README](https://github.com/Kyrtap1309/keepout#performance)
+  tables to the [reports overview](reports.md#screening-performance)
   and the numbers to [`screening-benchmark.json`](screening-benchmark.json)
   and [`screening-benchmark-spacetrack.json`](screening-benchmark-spacetrack.json).
 - **Regressions.** CI times every change against its merge base on the same

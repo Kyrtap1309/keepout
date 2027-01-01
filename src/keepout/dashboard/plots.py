@@ -46,6 +46,21 @@ __all__ = ["encounter", "geometry", "grid", "trend"]
 _MARGIN: Final = {"t": 30, "b": 40, "l": 10, "r": 10}
 """The space around a plot [px]: room for a label above it, no more."""
 
+_LEGEND: Final[dict[str, object]] = {"orientation": "h", "y": 1, "yanchor": "bottom"}
+"""The legend above the plot, which then has the page's whole width: beside
+it, the legend would take half of a phone's."""
+
+_TICKS: Final = 8
+"""The most ticks of the longest axis of the 3-D view."""
+
+_LONGEST: Final = 1.3
+"""The length of that axis, in Plotly's units of a scene: the whole of it is
+in the frame from :data:`_EYE`, on a phone too."""
+
+_EYE: Final = {"x": 1.6, "y": -0.5, "z": 0.7}
+"""Where the 3-D view is seen from: the side, so that the along-track axis
+(T), the longest of most covariances, lies across the screen."""
+
 _EDGE: Final = "#3c3c3c"
 """The edge of a yellow point."""
 
@@ -129,16 +144,15 @@ def _edge(level: RiskLevel, *, floored: bool) -> str:
 
 
 def trend(fig: TrendFigure, *, decision_point_hours: float | None = None) -> go.Figure:
-    """An event's Pc against the hours to TCA (TCA on the right), a point
-    per observation coloured by its risk level (hollow below the source's
-    floor), with the threshold lines.
+    """An event's Pc against the hours to TCA (TCA on the right), a point per
+    observation coloured by its risk level (hollow below the source's floor),
+    with the threshold lines.
 
-    The legend names each level, and a maximum Pc or one below the floor
-    as such; hovering a point gives its CDM. With ``decision_point_hours``
-    (the decision point, hours before TCA), a dotted vertical line marks
-    it, as the risk report draws it, its label on the side with more of
-    the points' span (the x axis is reversed: the right is nearer TCA), so
-    that it stays over the plot.
+    The legend names each level, and a maximum Pc or one below the floor as
+    such; hovering a point gives its CDM. ``decision_point_hours`` [h before
+    TCA] is marked with a dotted vertical line, as in the risk report. Its
+    label is on the side where the points span more, so that it stays over the
+    plot.
     """
     drawing = go.Figure()
     if len(fig.pc) >= 2:
@@ -169,7 +183,7 @@ def trend(fig: TrendFigure, *, decision_point_hours: float | None = None) -> go.
     drawing.update_layout(
         xaxis={"title": {"text": "hours to TCA"}, "autorange": "reversed"},
         yaxis={"title": {"text": "Pc"}, "type": "log", "exponentformat": "power"},
-        legend={"title": {"text": "risk"}},
+        legend={"title": {"text": "risk"}, **_LEGEND},
         margin=_MARGIN,
     )
     return drawing
@@ -217,6 +231,7 @@ def encounter(fig: EncounterFigure, *, covariance: bool = True) -> go.Figure:
     drawing.update_layout(
         xaxis={"title": {"text": "x [m]"}},
         yaxis={"title": {"text": "z [m]"}, "scaleanchor": "x", "scaleratio": 1},
+        legend=_LEGEND,
         margin=_MARGIN,
     )
     return drawing
@@ -268,17 +283,33 @@ def geometry(fig: GeometryFigure, *, covariance: bool = True) -> go.Figure:
                 colorscale=((0.0, colour), (1.0, colour)),
             )
         )
-    r, t, n = fig.axes
+    points = [path]
+    points += [np.column_stack([axis.ravel() for axis in s]) for s, _, _ in surfaces]
     drawing.update_layout(
-        scene={
-            "xaxis": {"title": {"text": r}},
-            "yaxis": {"title": {"text": t}},
-            "zaxis": {"title": {"text": n}},
-            "aspectmode": "data",
-        },
+        scene=_scene(fig, points),
+        legend=_LEGEND,
         margin=_MARGIN,
     )
     return drawing
+
+
+def _scene(fig: GeometryFigure, points: list[FloatArray]) -> dict[str, object]:
+    """The 3-D axes around ``points``, to scale, and the view of them:
+    Plotly's own ``data`` aspect draws a long thin ellipsoid longer than
+    the camera sees."""
+    drawn = np.concatenate(points)
+    # By column: with axis=, older NumPy types give an Any.
+    spans = [float(np.ptp(drawn[:, i])) for i in range(3)]
+    scene: dict[str, object] = {"aspectmode": "manual", "camera": {"eye": _EYE}}
+    ratio: dict[str, float] = {}
+    for axis, label, span in zip("xyz", fig.axes, spans, strict=True):
+        share = span / max(spans)
+        ratio[axis] = _LONGEST * share
+        # A short axis has room for a few ticks only.
+        ticks = max(2, round(_TICKS * share))
+        scene[f"{axis}axis"] = {"title": {"text": label}, "nticks": ticks}
+    scene["aspectratio"] = ratio
+    return scene
 
 
 def _colour_bar(fig: GridFigure) -> dict[str, object]:

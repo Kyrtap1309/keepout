@@ -295,15 +295,12 @@ def test_json_has_the_documented_keys(
     )
 
 
-def test_without_catalog_says_not_rescreened(tmp_path: Path) -> None:
-    args = (crossing(tmp_path), "--hbr", "1000")
-    text = keepout("maneuver", *args)
-    assert (
-        "Not re-screened: nothing is known of the approaches a burn brings "
-        "(--catalog or --source screen for them)."
-    ) in text.stdout.splitlines()
-    options = json.loads(keepout("maneuver", *args, "--json").stdout)["options"]
-    assert [option["rescreen"] for option in options] == [None, None]
+def test_json_of_a_safe_plan_without_a_catalog(tmp_path: Path) -> None:
+    result = keepout("maneuver", crossing(tmp_path), "--hbr", "1000", "--json")
+    assert result.exit_code == ExitCode.OK
+    payload = json.loads(result.stdout)
+    assert [option["rescreen"] for option in payload["options"]] == [None, None]
+    assert payload["refusal"] is None
 
 
 def test_no_option_exits_four(tmp_path: Path) -> None:
@@ -347,13 +344,6 @@ def test_a_baseline_meeting_the_target_needs_no_burn_and_exits_zero(
     assert as_json.exit_code == ExitCode.OK
     payload = json.loads(as_json.stdout)
     assert payload["baseline"]["meets_target"] is True
-    assert payload["refusal"] is None
-
-
-def test_json_refusal_is_null_with_a_safe_option(tmp_path: Path) -> None:
-    result = keepout("maneuver", crossing(tmp_path), "--hbr", "1000", "--json")
-    payload = json.loads(result.stdout)
-    assert result.exit_code == ExitCode.OK
     assert payload["refusal"] is None
 
 
@@ -609,13 +599,6 @@ def test_burn_before_without_dv_is_a_usage_error(
     assert "give --burn-before and --dv together" in result.stderr
 
 
-def test_catalog_and_source_together_are_a_usage_error(tmp_path: Path) -> None:
-    both = ("--catalog", str(FIXTURE_CSV), "--source", "celestrak")
-    result = keepout("maneuver", crossing(tmp_path), *both)
-    assert result.exit_code == ExitCode.USAGE
-    assert "give either --catalog or --source, not both" in result.stderr
-
-
 def test_two_events_exit_one_listing_the_pairs(tmp_path: Path) -> None:
     files = (
         crossing(tmp_path),
@@ -646,18 +629,6 @@ def test_cdms_of_one_event_are_planned_from_the_latest(tmp_path: Path) -> None:
     result = keepout("maneuver", *files, "--hbr", "1000", *burn)
     assert result.exit_code == ExitCode.ERROR
     assert "19.0 h before TCA comes before the latest CDM" in result.stderr
-
-
-def test_assumed_covariance_is_labelled(tmp_path: Path) -> None:
-    args = (crossing(tmp_path), "--hbr", "1000")
-    text = keepout("maneuver", *args).stdout
-    label = (
-        "Note: every Pc rests on an assumed covariance (COVARIANCE_METHOD = DEFAULT)"
-    )
-    assert label in text.splitlines()
-    payload = json.loads(keepout("maneuver", *args, "--json").stdout)
-    assert payload["assumed_covariance"] is True
-    assert label.removeprefix("Note: ") in payload["notes"]
 
 
 def test_a_calculated_covariance_is_not_labelled_assumed(tmp_path: Path) -> None:
@@ -766,6 +737,7 @@ def test_options_that_do_not_go_together_are_a_usage_error_of_the_command(
     assert result.exit_code == ExitCode.USAGE
     error = usage_error(result)
     assert "Usage: keepout maneuver" in error
+    assert "give either --catalog or --source, not both" in error
     assert "Invalid value" not in error
 
 

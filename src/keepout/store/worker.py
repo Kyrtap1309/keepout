@@ -2,39 +2,32 @@
 
 :func:`run_worker` is a supervisor. It claims a job
 (:meth:`~keepout.store.jobs.JobQueue.claim`) and runs its computation (by
-default :func:`~keepout.store.planning.run_job`, a plan or the missing Pc
-by the job's kind) in a ``spawn``
-child process, the only way to stop a computation at once.
-
-While the child computes, the supervisor renews the job's lease. It kills
-the child at the time limit, on a stop, or once the job is no longer its own
-(:mod:`keepout.store.jobs` says when). The child only reads the store. The
-supervisor alone writes the job's end and its result. A computation that
-yields its result in parts (a refresh, :func:`~keepout.store.planning.run_refresh_job`)
-has each part written as it comes
-(:meth:`~keepout.store.jobs.JobQueue.save_partial`), so a job stopped
-halfway keeps them.
+default :func:`~keepout.store.planning.run_job`) in a ``spawn`` child process,
+the only way to stop a computation at once. While the child computes, the
+supervisor renews the job's lease. It kills the child at the time limit, on a
+stop, or once the job is no longer its own (:mod:`keepout.store.jobs` says
+when). The child only reads the store: the supervisor alone writes. A refresh
+gives its result in parts, each written as it comes, so a job stopped halfway
+keeps them.
 
 How a job ends:
 
-- an answer: the job succeeds, with its result cached on the job's CDM;
-- an answer the store cannot cache (a :class:`~keepout.errors.StoreError`
-  of :meth:`~keepout.store.jobs.JobQueue.finish` or
-  :meth:`~keepout.store.jobs.JobQueue.save_partial`): it fails with the
-  reason;
-- an error of keepout (:class:`~keepout.errors.KeepoutError`): it fails
-  with the error's message, and any other error with ``internal error``,
-  the child's traceback in the log; neither is tried again;
-- a child that exits without either (a crash, a killed process): the job
-  is abandoned (:meth:`~keepout.store.jobs.JobQueue.abandon`), which costs
-  an attempt;
+- an answer: the job succeeds, or fails with the reason if the store cannot
+  cache it;
+- an error: the job fails with its message, or with ``internal error`` (the
+  traceback in the log) if it is not a :class:`~keepout.errors.KeepoutError`;
+- no answer (a crash, a killed process): the job is abandoned
+  (:meth:`~keepout.store.jobs.JobQueue.abandon`), which costs an attempt;
 - the time limit: the child is killed and the job fails;
 - a stop request (``stop``, or ``KeyboardInterrupt``): the child is killed
   and the job is released, the attempt not counted.
 
-The worker logs on the :data:`LOGGER_NAME` logger. Given a heartbeat file,
-it touches it each time it looks at the queue and renews a lease: a
-container's healthcheck tells a live worker by its age.
+A job whose re-screen loses one of its processes fails only at the time limit:
+the pool sends the others SIGTERM and waits for them to end, but they ignore
+it, as the child does.
+
+The worker logs on the :data:`LOGGER_NAME` logger. The age of its heartbeat
+file, if it is given one, tells a container's healthcheck that it is alive.
 """
 
 from __future__ import annotations
@@ -91,10 +84,6 @@ LOGGER_NAME: Final = "keepout.worker"
 _TICK: Final = 1.0
 """Most seconds the supervisor waits for its child's answer before it looks
 at the time, the lease and ``stop``."""
-
-_PARENT_POLL: Final = 1.0
-"""How often a child looks whether its supervisor is still there, in
-seconds."""
 
 _SPAWN: Final = multiprocessing.get_context("spawn")
 """The context of the children: ``spawn`` on every platform."""
@@ -303,7 +292,12 @@ def _next_step(
 @dataclass(frozen=True, slots=True, kw_only=True)
 class _Supervisor:
     """What runs one job after another in a child process: the options of
-    :func:`run_worker`."""
+    :func:`run_worker`.
+
+    A database that cannot be used (:class:`~keepout.errors.StoreError`) ends
+    the worker: the error passes through these methods and the ``_record_*``
+    functions.
+    """
 
     path: str
     compute: Compute
@@ -324,8 +318,6 @@ class _Supervisor:
 
         Raises
         ------
-        StoreError
-            If the database cannot be used.
         KeyboardInterrupt
             On an interrupt, the job given back first.
         """
@@ -357,13 +349,7 @@ class _Supervisor:
         receiver: _Receiver,
     ) -> _Run:
         """How the job ended: by the child's answer, the time limit, a stop
-        or the loss of its lease; the parts of its result written meanwhile.
-
-        Raises
-        ------
-        StoreError
-            If the database cannot be used.
-        """
+        or the loss of its lease; the parts of its result written meanwhile."""
         start = beat = time.monotonic()
         tick = min(self.heartbeat, _TICK)
         while True:
@@ -406,13 +392,7 @@ class _Supervisor:
 
     @staticmethod
     def _give_back(queue: JobQueue, job: Job) -> _Run:
-        """Release a job on a stop, its child killed.
-
-        Raises
-        ------
-        StoreError
-            If the database cannot be used.
-        """
+        """Release a job on a stop, its child killed."""
         if queue.release(job):
             logger.info("job %d given back to the queue", job.id)
             return _Run.GIVEN_BACK
@@ -420,13 +400,7 @@ class _Supervisor:
         return _Run.RAN
 
     def _time_out(self, queue: JobQueue, job: Job) -> None:
-        """Fail a job at the time limit, its child killed.
-
-        Raises
-        ------
-        StoreError
-            If the database cannot be used.
-        """
+        """Fail a job at the time limit, its child killed."""
         message = f"stopped at the time limit of {duration_words(self.time_limit)}"
         if queue.fail(job, message):
             logger.warning("job %d failed: %s", job.id, message)
@@ -444,13 +418,7 @@ def _answer(receiver: _Receiver) -> object:
 
 def _record_part(queue: JobQueue, job: Job, payload: dict[str, JsonValue]) -> bool:
     """Write a part of a job's result; whether its child computes on: not if
-    the job is no longer the worker's, or failed for a part it cannot cache.
-
-    Raises
-    ------
-    StoreError
-        If the database cannot be used.
-    """
+    the job is no longer the worker's, or failed for a part it cannot cache."""
     try:
         if queue.save_partial(job, payload):
             return True
@@ -464,13 +432,7 @@ def _record_part(queue: JobQueue, job: Job, payload: dict[str, JsonValue]) -> bo
 
 
 def _record_answer(queue: JobQueue, job: Job, answer: object) -> None:
-    """The end of a job by its child's answer (``None``: none).
-
-    Raises
-    ------
-    StoreError
-        If the database cannot be used.
-    """
+    """The end of a job by its child's answer (``None``: none)."""
     match answer:
         case _Answer(payload=payload):
             try:
@@ -512,14 +474,13 @@ def _lost(job: Job) -> None:
 
 def _kill(child: SpawnProcess) -> None:
     """The end of a child process, if it started: its process group killed
-    (on POSIX: the processes it started go with it), and it reaped."""
+    (the processes it started go with it), and it reaped."""
     if child.pid is None:
         return
-    if hasattr(os, "killpg"):
-        # If the child has not yet called setpgrp, killpg finds no group;
-        # child.kill() below still kills it.
-        with contextlib.suppress(ProcessLookupError, PermissionError):
-            os.killpg(child.pid, signal.SIGKILL)
+    # If the child has not yet called setpgrp, killpg finds no group;
+    # child.kill() below still kills it.
+    with contextlib.suppress(ProcessLookupError, PermissionError):
+        os.killpg(child.pid, signal.SIGKILL)
     if child.is_alive():
         child.kill()
     child.join()
@@ -532,37 +493,32 @@ def _child(
     workers: int | None,
     connection: _Sender,
 ) -> None:
-    """The child process: :func:`_send` in a process group of its own (on
-    POSIX), deaf to interrupts and terminations.
+    """The child process: :func:`_send` in a process group of its own, deaf
+    to interrupts and terminations.
 
-    The supervisor alone stops it, with its group: a pool it starts goes
-    with it, and a signal to the worker's group (Ctrl+C, a service
-    manager's SIGTERM) reaches the supervisor, which gives the job back,
-    rather than kill the child, which would cost an attempt. A supervisor
-    killed at once (SIGKILL) cannot stop it: the child goes by itself
-    within a second or so (:func:`_orphaned`).
+    The supervisor alone stops it, with its group, so a pool it starts goes
+    with it. A signal to the worker's group (Ctrl+C, a service manager's
+    SIGTERM) must reach only the supervisor, which gives the job back: a killed
+    child would cost an attempt. A supervisor killed at once (SIGKILL) cannot
+    stop the child, which then goes by itself (:func:`_end_with_parent`).
     """
-    if hasattr(os, "setpgrp"):
-        os.setpgrp()
+    os.setpgrp()
     signal.signal(signal.SIGINT, signal.SIG_IGN)
     signal.signal(signal.SIGTERM, signal.SIG_IGN)
-    threading.Thread(
-        target=_orphaned, args=(os.getppid(),), name="parent watch", daemon=True
-    ).start()
+    threading.Thread(target=_end_with_parent, name="parent watch", daemon=True).start()
     _send(compute, path, job, workers, connection)
 
 
-def _orphaned(parent: int) -> None:
-    """The end of the child once its supervisor ``parent`` is gone: polled
-    every :data:`_PARENT_POLL` seconds, then the child's process group (on
-    POSIX: the processes it started too) is killed, else the child alone
-    exits. Its job's lease lapses and another worker takes it: the child
-    must not compute on, unbounded by the time limit."""
-    while os.getppid() == parent:
-        time.sleep(_PARENT_POLL)
-    if hasattr(os, "killpg"):
-        os.killpg(os.getpgrp(), signal.SIGKILL)
-    os._exit(1)
+def _end_with_parent() -> None:
+    """The end of the child once its supervisor is gone: its process group,
+    with the processes it started, is killed. Its job's lease lapses and
+    another worker takes it: the child must not compute on, unbounded by the
+    time limit."""
+    supervisor = multiprocessing.parent_process()
+    if supervisor is None:  # not a child of multiprocessing: nothing to watch
+        return
+    supervisor.join()
+    os.killpg(os.getpgrp(), signal.SIGKILL)
 
 
 def _send(
@@ -601,14 +557,19 @@ def _failure(exc: Exception) -> _Failure:
     )
 
 
-def _not_a_dict(result: object) -> _Failure | None:
-    """The error of a result (or part) that is not a dict, which its type
-    rules out; ``None`` if it is one."""
-    if isinstance(result, dict):
-        return None
-    kind = type(result).__name__
-    message = f"a job's result must be a dict, got {kind}"
-    return _Failure(message=message, from_keepout=False, traceback="")
+def _payload(result: object) -> dict[str, JsonValue]:
+    """A result (or part), checked to be a dict: a job's code may break its
+    declared type.
+
+    Raises
+    ------
+    TypeError
+        If it is none.
+    """
+    if not isinstance(result, dict):
+        kind = type(result).__name__
+        raise TypeError(f"a job's result must be a dict, got {kind}")
+    return cast("dict[str, JsonValue]", result)
 
 
 def _messages(
@@ -619,26 +580,15 @@ def _messages(
     An answer in parts is sent one part behind: its last part is the
     answer, which the supervisor writes with the job's end.
     """
+    last: dict[str, JsonValue] | None = None
     try:
-        # Seen as an object: a job's code may break its declared type.
-        result = cast("object", compute(path, job, workers))
-        if isinstance(result, Iterator):
-            parts = cast("Iterator[object]", result)
-            result = next(parts, None)
-            if result is None:
-                yield _Failure(
-                    message="a job's result in parts must have a part",
-                    from_keepout=False,
-                    traceback="",
-                )
-                return
-            for part in parts:
-                if (wrong := _not_a_dict(result)) is not None:
-                    yield wrong
-                    return
-                yield _Part(cast("dict[str, JsonValue]", result))
-                result = part
+        result = compute(path, job, workers)
+        for part in result if isinstance(result, Iterator) else (result,):
+            if last is not None:
+                yield _Part(last)
+            last = _payload(part)
+        answer = _Answer(_payload(last))
     except Exception as exc:  # noqa: BLE001 - any bug is the job's failure
         yield _failure(exc)
         return
-    yield _not_a_dict(result) or _Answer(cast("dict[str, JsonValue]", result))
+    yield answer

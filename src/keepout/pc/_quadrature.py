@@ -97,13 +97,13 @@ def clenshaw_curtis(order: int) -> tuple[FloatArray, FloatArray]:
 def _nested_integral(
     rate: Rate, start: float, end: float, rtol: float
 ) -> tuple[float, float]:
-    """Integral of ``rate`` over ``[start, end]`` by nested Clenshaw-Curtis
-    rules, and the difference of the last two (infinite if
-    :data:`CC_MAX_ORDER` allows a single rule).
+    """Integral of ``rate`` over ``[start, end]`` by nested Clenshaw-Curtis rules,
+    and the difference of the last two (infinite if :data:`CC_MAX_ORDER` allows
+    a single rule).
 
     The order doubles from :data:`CC_START_ORDER` until two rules agree to
-    ``rtol``, their difference stops halving below :data:`STAGNATION_RTOL`
-    (the rate's noise floor), or :data:`CC_MAX_ORDER` is reached. Each doubling
+    ``rtol``, their difference stops halving below :data:`STAGNATION_RTOL` (the
+    rate's noise floor), or :data:`CC_MAX_ORDER` is reached. Each doubling
     evaluates the rate only at the new nodes.
     """
     half, middle = 0.5 * (end - start), 0.5 * (end + start)
@@ -135,12 +135,8 @@ def _nested_integral(
 
 
 def integrate_segments(rate: Rate, scan: RateScan, *, rtol: float) -> RateIntegral:
-    """The integral of ``rate`` over the segments of a scan.
-
-    Each segment is split at the local maxima of the scan and every piece is
-    integrated by nested Clenshaw-Curtis rules of doubling order until two
-    agree to ``rtol``.
-    """
+    """The integral of ``rate`` over the segments of a scan, each split at the
+    local maxima of the scan (:func:`_nested_integral` on every piece)."""
     segments: list[Segment] = []
     shortfalls: list[float] = []
     for first, last in scan.index_ranges:

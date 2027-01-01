@@ -23,11 +23,11 @@ from streamlit.testing.v1.element_tree import PageLink
 import keepout.cdm
 from keepout import figures
 from keepout._text import ASSUMED_COVARIANCES
-from keepout.dashboard.text import merged_notes, risk_text
+from keepout.dashboard.text import risk_text
 from keepout.errors import KeepoutError
 from keepout.figures import GridFigure
 from keepout.maneuver import ManeuverOutcome, NewApproach, RescreenResult
-from keepout.maneuver.wording import NO_BURN_NEEDED
+from keepout.maneuver.wording import NO_BURN_NEEDED, notes_of
 from keepout.risk import RiskLevel
 from keepout.screening import CloseApproach
 from keepout.settings import Settings, load_settings
@@ -546,7 +546,7 @@ def test_each_job_names_its_settings(store_path: Path, planned: Planned) -> None
     _what_if(app, event_id, 1e-7, 30.0)
     jobs = [job for job in _jobs(store_path, event_id) if job.status.is_active]
     assert len(jobs) == 2
-    radii = {1e-6: "the CDMs' radii", 1e-7: "30 m"}
+    radii = {1e-6: "from the CDMs", 1e-7: "30 m"}
     assert {job.settings.target_pc for job in jobs} == set(radii)
     lines = shown(app).splitlines()
     for job in jobs:
@@ -613,7 +613,7 @@ def test_an_unchanged_many_digit_target_is_the_operators(
 def test_the_plans_notes_are_said_once_and_collapsed(
     store_path: Path, planned: Planned
 ) -> None:
-    notes = merged_notes(_outcome(planned).notes)
+    notes = notes_of(_outcome(planned))
     assert notes
     app = open_app("planner", query={"event": planned.event_id})
     (expander,) = [item for item in app.expander if item.label.startswith("Notes")]

@@ -1,6 +1,6 @@
 """Argument checks shared by the package, without NumPy.
 
-Each ``require_*`` raises :class:`ValueError` naming the argument;
+Each ``require_*`` raises :class:`ValueError` naming the argument.
 :func:`positive_float` and :func:`non_negative_float` also return the value
 as a float, for a dataclass to store.
 """
@@ -35,7 +35,7 @@ _Choice = TypeVar("_Choice")
 
 
 def require_positive(value: float, name: str) -> None:
-    """A check that ``value`` is finite and positive (``ValueError`` if not).
+    """A check that ``value`` is finite and positive.
 
     Raises
     ------
@@ -47,7 +47,7 @@ def require_positive(value: float, name: str) -> None:
 
 
 def require_non_negative(value: float, name: str) -> None:
-    """A check that ``value`` is finite and non-negative (``ValueError`` if not).
+    """A check that ``value`` is finite and non-negative.
 
     Raises
     ------
@@ -70,7 +70,7 @@ def is_probability(value: float) -> bool:
 
 
 def require_probability(value: float, name: str) -> None:
-    """A check that ``value`` is a probability (``ValueError`` if not).
+    """A check that ``value`` is a probability.
 
     Raises
     ------
@@ -82,7 +82,7 @@ def require_probability(value: float, name: str) -> None:
 
 
 def require_open_probability(value: float, name: str) -> None:
-    """A check that ``value`` is in (0, 1), a target Pc (``ValueError`` if not).
+    """A check that ``value`` is in (0, 1), a target Pc.
 
     Raises
     ------
@@ -94,7 +94,7 @@ def require_open_probability(value: float, name: str) -> None:
 
 
 def require_at_least(value: int, minimum: int, name: str) -> None:
-    """A check that the count ``value`` is at least ``minimum`` (``ValueError`` if not).
+    """A check that the count ``value`` is at least ``minimum``.
 
     Raises
     ------
@@ -106,8 +106,8 @@ def require_at_least(value: int, minimum: int, name: str) -> None:
 
 
 def require_count(value: int, minimum: int, name: str) -> None:
-    """A check that ``value`` is an integer (any with ``__index__``, e.g. a
-    NumPy one) of at least ``minimum`` (``ValueError`` if not).
+    """A check that ``value`` is an integer (any with ``__index__``, e.g. a NumPy
+    one) of at least ``minimum``.
 
     Raises
     ------
@@ -122,7 +122,7 @@ def require_count(value: int, minimum: int, name: str) -> None:
 
 
 def require_single_time(time: Time, name: str) -> None:
-    """A check that ``time`` is a single time, not an array (``ValueError`` if not).
+    """A check that ``time`` is a single time, not an array.
 
     Raises
     ------
@@ -165,19 +165,9 @@ def require_choice(
     what: str,
     error: type[ValueError] = ValueError,
 ) -> _Choice:
-    """``value`` as one of ``choices``, typed as they are (e.g. a
-    ``Literal``).
+    """``value`` as one of ``choices``, typed as they are (e.g. a ``Literal``).
 
-    Parameters
-    ----------
-    value
-        The value given.
-    choices
-        The values allowed.
-    what
-        What the value is, for the error: ``"reference frame"``.
-    error
-        The error to raise, :class:`ValueError` or a subclass.
+    ``what`` says what the value is, for the error: ``"reference frame"``.
 
     Raises
     ------

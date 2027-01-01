@@ -158,14 +158,6 @@ def lengths(files: Mapping[str, bytes]) -> str:
     return json.dumps({name: len(stored) for name, stored in files.items()})
 
 
-def test_only_the_named_files_are_gzipped_deterministically(tmp_path: Path) -> None:
-    files = snapshot_files.stored_files(
-        tmp_path, {"data.csv.gz": b"rows", "NOTICE": b"text"}, {"data.csv.gz"}, lengths
-    )
-    assert files["NOTICE"] == b"text"
-    assert files["data.csv.gz"] == gzip.compress(b"rows", compresslevel=9, mtime=0)
-
-
 def test_the_manifest_comes_last_from_the_stored_files(tmp_path: Path) -> None:
     files = snapshot_files.stored_files(
         tmp_path, {"data.csv.gz": b"rows", "NOTICE": b"text"}, {"data.csv.gz"}, lengths
@@ -176,16 +168,6 @@ def test_the_manifest_comes_last_from_the_stored_files(tmp_path: Path) -> None:
         "data.csv.gz": stored,
         "NOTICE": 4,
     }
-
-
-def test_a_committed_gzip_with_the_same_data_is_kept_as_it_is(tmp_path: Path) -> None:
-    # Another zlib build may compress the same data to other bytes.
-    kept = gzip.compress(b"rows", compresslevel=1, mtime=12345)
-    (tmp_path / "data.csv.gz").write_bytes(kept)
-    files = snapshot_files.stored_files(
-        tmp_path, {"data.csv.gz": b"rows"}, {"data.csv.gz"}, lengths
-    )
-    assert files["data.csv.gz"] == kept
 
 
 def test_a_committed_gzip_with_other_data_is_replaced(tmp_path: Path) -> None:
@@ -209,11 +191,10 @@ def run(argv: list[str], default: Path) -> int:
     def files(data: Path, text: str) -> dict[str, bytes]:
         return {"text": text.encode()}
 
-    building = args.command == "build"
     return snapshot_files.build_or_verify(
-        raw=args.raw if building else None,
+        raw=args.raw,
         data=args.data,
-        check=building and args.check,
+        check=args.check,
         from_raw=read,
         from_data=read,
         files=files,

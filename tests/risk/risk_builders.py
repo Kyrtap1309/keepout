@@ -1,6 +1,8 @@
 """Builders and strategies for the risk tests."""
 
-from builders import B1_TEXT, at, set_keyword
+from typing import TypedDict, Unpack
+
+from builders import at, b1_text, set_keyword
 from hypothesis import strategies as st
 
 import keepout.cdm
@@ -32,30 +34,26 @@ def observations(draw: st.DrawFn) -> PcObservation:
     )
 
 
+class B1Changes(TypedDict, total=False):
+    """Optional changes of :func:`~builders.b1_text`."""
+
+    created: str
+    tca: str
+    secondary: str
+    conjunction_id: str | None
+
+
 def b1_cdm(
     message_id: str = "B1-1",
     *,
-    created: str = "2010-03-12T22:31:12.000",
-    tca: str = "2010-03-13T22:37:52.618",
-    secondary: str = "30337",
-    conjunction_id: str | None = None,
     reported_pc: str = "4.835E-05",
     assumed_covariance: bool = False,
+    **changes: Unpack[B1Changes],
 ) -> Cdm:
-    """The annex example with its header, TCA and secondary changed; with
-    ``assumed_covariance``, the secondary's covariance is assumed
-    (``COVARIANCE_METHOD = DEFAULT``)."""
-    text = set_keyword(B1_TEXT, "MESSAGE_ID", message_id)
-    text = set_keyword(text, "CREATION_DATE", created)
-    text = set_keyword(text, "TCA", tca)
+    """The CDM of :func:`~builders.b1_text`; with ``assumed_covariance``, the
+    secondary's covariance is assumed (``COVARIANCE_METHOD = DEFAULT``)."""
+    text = b1_text(message_id, **changes)
     text = set_keyword(text, "COLLISION_PROBABILITY", reported_pc)
-    assert text.count("= 30337") == 1
-    text = text.replace("= 30337", f"= {secondary}")
-    if conjunction_id is not None:
-        text = text.replace(
-            f"MESSAGE_ID = {message_id}",
-            f"MESSAGE_ID = {message_id}\nCONJUNCTION_ID = {conjunction_id}",
-        )
     if assumed_covariance:
         head, keyword, secondary_part = text.rpartition("COVARIANCE_METHOD")
         text = head + set_keyword(keyword + secondary_part, keyword, "DEFAULT")

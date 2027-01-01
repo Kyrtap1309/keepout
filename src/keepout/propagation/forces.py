@@ -199,6 +199,7 @@ class ForceModel:
         """
         sine = np.sum(direction * self.pole, axis=1, keepdims=True)
         ratio = EARTH_RADIUS / radius
+        power = ratio
         previous, legendre = np.ones_like(radius), sine
         slope = np.ones_like(radius)
         along_radius = np.ones_like(radius)
@@ -209,7 +210,8 @@ class ForceModel:
                 ((2 * n - 1) * sine * legendre - (n - 1) * previous) / n,
             )
             slope = n * previous + sine * slope
-            term = zonal * ratio**n
+            power = power * ratio  # ratio**n, without a pow over the batch
+            term = zonal * power
             along_radius -= term * ((n + 1) * legendre + sine * slope)
             along_pole += term * slope
         gravity: FloatArray = (

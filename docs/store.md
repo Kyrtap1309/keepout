@@ -34,11 +34,10 @@ error naming its version.
   CDM at a time as they arrive. A CDM that fits two stored events is an
   error naming both, never a silent merge.
 - **Pc observations**, one per CDM and per way of computing Pc: the
-  method, the covariance policy and the hard-body radius. Settings that
-  differ only in risk thresholds or target share them, because the risk
-  level, trend and action are decided again on every read, from the
-  thresholds of the moment. keepout's version is part of the way too, so
-  a new release computes the Pc again.
+  method, the covariance policy, the hard-body radius and keepout's
+  version. So a new release computes the Pc again. Settings that differ only
+  in risk thresholds or target share the same Pc: the risk level, trend and
+  action are decided again on every read.
 - **Catalogs.** A CDM that `keepout screen --store` issued keeps a
   reference to the catalog it was screened against: each file's name,
   URL, retrieval time and SHA-256.
@@ -53,7 +52,7 @@ error naming its version.
 
 An event's id is the first 12 lowercase hexadecimal characters of the
 SHA-256 of its first CDM's `MESSAGE_ID` (the oldest by `CREATION_DATE`),
-such as `3befe6f1305d`: the same CDMs give the same id with a store or
+such as `3befe6f1305d`. The same CDMs give the same id with a store or
 without, on any machine. A stored event keeps its id however many CDMs
 follow. So a CDM created before the event's first one, stored later, does
 not change it, while `assess` on the files alone then names the event
@@ -113,27 +112,15 @@ ever deletes from the store.
 
 ## Background jobs
 
-Planning an event takes tens of seconds, up to minutes with a re-screen
-or a slow Pc method. A job leaves that work to a worker. The plan is then
-read from the store at once.
+Planning an event takes tens of seconds, or minutes with a re-screen or a
+slow Pc method. A job leaves that work to a worker: a second process on the
+same store. There are two kinds of job:
 
-A job is of one of two kinds, which `keepout jobs list` shows:
-
-- **`maneuver`**: the manoeuvre plan of an event, queued by `keepout
-  maneuver --event ID --queue` or the [dashboard](dashboard.md#jobs)'s
-  planner;
-- **`refresh`**: the Pc an event's CDMs lack for the settings, queued by
-  the dashboard after an upload or by its Compute button. The worker
-  computes them and caches each on its CDM, as `keepout store rebuild`
-  would. Like a plan, a refresh is pinned to the event's latest CDM when
-  queued: a CDM stored later is left for another refresh. An event has
-  one refresh queued at most for the settings: asked again after a new
-  CDM, the queued one moves to it, and a running one is followed by one
-  queued refresh (also for a CDM older than its own, stored after it
-  started). The worker writes the Pc as they come, in batches of 100 or
-  of a second of computing: a refresh stopped halfway, at the time limit
-  say, keeps them, and the next one computes the rest. A Pc cached
-  meanwhile, by `store add` say, is kept, not written twice.
+- **`maneuver`**: the manoeuvre plan of an event. `keepout maneuver --event
+  ID --queue` queues it, and so does the [dashboard](dashboard.md#jobs)'s
+  planner.
+- **`refresh`**: the Pc an event's CDMs lack for the settings. The dashboard
+  queues it after an upload and with its **Compute** button.
 
 ```bash
 keepout maneuver --event 3befe6f1305d --store keepout.db --queue   # Job 1 queued
@@ -142,110 +129,68 @@ keepout jobs list --store keepout.db             # succeeded?
 keepout maneuver --event 3befe6f1305d --store keepout.db   # the plan, at once
 ```
 
-The cache matches on the CDM, the settings and keepout's version. So give
-the last command the same options as the queued one.
-[Stored events](cli.md#stored-events) runs these commands on the
-walk-through's store.
+Give the last command the same options as the queued one: a plan is cached
+for its CDM, its settings and keepout's version.
+[`jobs`](cli.md#jobs) runs these commands on the walk-through's store.
 
-### Submitting
+### Queueing a job
 
-`maneuver --event ID --queue` queues the plan of the event. It takes
-`--target-pc`, `--hbr` and `--settings`. A job plans on the default burn
-grid.
-
-A job plans the event as it was when queued. It plans from the event's
-latest CDM at that time. If that CDM came from a screening, each burn is
-re-screened against the catalog it was screened with (the store's copy).
-CDMs stored afterwards do not change the job.
-
-Queueing twice does no harm. If the plan is cached already, nothing is
-queued. If the same plan (same CDM, same settings) is queued or running,
-the command names that job instead of queueing a second one.
+- A job works on the event as it is when queued. A CDM stored later does not
+  change a plan. A plan whose CDM came from a screening is re-screened
+  against the store's copy of that catalog.
+- Queueing twice does no harm. If the result is cached already, nothing is
+  queued. If the same job is queued or running, that job is named instead.
+- An event has at most one queued refresh for the same settings. If a new
+  CDM arrives, the queued refresh covers it too. If a refresh is already
+  running, one more is queued after it.
 
 ### Running a worker
 
-`keepout worker --store FILE` takes the oldest queued job, computes it,
-then takes the next. It runs until stopped. With `--until-idle` it stops
-once the queue is empty. `--workers N` gives each re-screen N processes,
-as for `screen`.
+`keepout worker --store FILE` takes the oldest queued job, computes it, then
+takes the next. It runs until stopped, or until the queue is empty with
+`--until-idle`. Its log goes to standard error.
 
-The worker logs each job on standard error. When it stops, it prints how
-many jobs it ran.
+Ctrl+C or SIGTERM stops the worker. Its job goes back to the queue, and the
+exit status is 0.
 
-### Deployment
+Several workers can share a store: each job is taken by one of them. Each
+job runs in a child process of the worker. So in a container, run the worker
+under an init process (Docker's `init: true`, or `docker run --init`), which
+cleans up the child processes the worker stops.
 
-Several workers can share a store. Each job is taken by one worker only.
+### How a job ends
 
-Each job runs in a child process of the worker. In a container, run the
-worker under an init process (Docker's `init: true`, or `docker run
---init`). The init process reaps the child processes the worker kills.
+`keepout jobs list --store FILE` shows the jobs, the newest first. A job is
+`queued`, then `running`, then one of these:
 
-### What happens to a job
+- `succeeded`: its result is cached, as if the command had computed it. If
+  both computed it, the first result is kept.
+- `failed`: `jobs list` shows the error. The job is not tried again, since
+  it would fail the same way. An error that is not keepout's own is shown as
+  `internal error`, with the details in the worker's log.
+- `cancelled`: by `keepout jobs cancel ID --store FILE` or the dashboard's
+  **Cancel**. What a running plan computed is dropped.
 
-`keepout jobs list --store FILE` shows the jobs, the newest first. A job
-is `queued` until a worker takes it, then `running`. It ends in one of
-three statuses:
+Two limits apply:
 
-- `succeeded`: its plan is cached, as if `keepout maneuver --event ID`
-  had computed it. If both computed it, the first plan is kept. A
-  `refresh` job's Pc are cached likewise.
-- `failed`: `jobs list` shows the error. A job whose computation raises
-  an error is not tried again, since it would fail the same way. A
-  keepout error, such as an unknown covariance or a stored catalog copy
-  that was deleted or changed, is shown as its message. Any other error
-  is shown as `internal error`, with the traceback in the worker's log.
-- `cancelled`: `keepout jobs cancel ID --store FILE` cancels a queued or
-  running job. A running job's worker notices at its next check-in and
-  drops what it computed. Cancelling a job that has ended is an error
-  (status 1).
+- A job may compute for 10 minutes. Then it fails with `stopped at the time
+  limit of 10 minutes`. A refresh keeps the Pc it has computed by then, and
+  the next one computes the rest.
+- When a worker dies, its job is queued again after 60 s. The second time,
+  the job fails with `the worker stopped twice without an answer`.
 
-A job may compute for 10 minutes. Past this time limit, the worker stops
-the job and fails it (`stopped at the time limit of 10 minutes`).
-
-SIGTERM or Ctrl+C stops the worker. It puts its job back in the queue
-and exits with status 0. The stop does not count against the job.
-
-A worker that dies (SIGKILL, a crash, its machine down) has its job queued
-again once it has been silent for 60 s. A job given back like this twice fails
-(`the worker stopped twice without an answer`). A job whose re-screen
-loses one of its processes fails at the time limit.
-
-??? note "Implementation: heartbeats and leases"
-    Two more defaults set the timing:
-
-    - a worker checks in on its job (a heartbeat) every 20 s;
-    - a job whose worker has not checked in for 60 s is given back. This
-      hold is the job's lease.
-
-    A dead worker stops checking in. Once its lease lapses, the next worker
-    to look at the queue queues the job again. A child process killed while
-    computing (e.g. for lack of memory) gives its job back the same way, at
-    once.
-
-    The [reference](reference/store.md#keepout.store.worker) explains
-    leases, claims and attempts.
-
-??? note "Implementation: a re-screen process killed"
-    When one process of a re-screen is killed, Python sends SIGTERM to the
-    re-screen's other processes and waits for them to end. They ignore
-    SIGTERM, like the child process that runs the job, because a stop is
-    meant for the worker alone. So the wait never ends, and the job fails
-    at the time limit.
-
-The jobs are a table of the store's schema since revision `0002`, and
-have a kind since `0003`, which also adds the indexes of the dashboard's
-events list; the jobs of an older store are `maneuver` jobs. A store made
-before needs `keepout store upgrade`.
+The [reference](reference/store.md#keepout.store.worker) explains how
+workers hold their jobs.
 
 ## Concurrent use and backups
 
 The store uses SQLite's write-ahead log (WAL): readers do not wait for
 the writer, and two writers queue, each waiting up to 30 s for the other.
 A long Pc computation runs outside any transaction, so it does not hold
-the others up; the Pc computed is written every 100 CDMs or every second,
-so an interrupted `store rebuild` keeps nearly all it computed. While the store is in use, the file `keepout.db` comes
-with `keepout.db-wal` and `keepout.db-shm` beside it, and the latest
-writes may be in the `-wal` file only.
+the others up. The Pc computed are written every 100 CDMs or every second,
+so an interrupted `store rebuild` keeps nearly all it computed. While the
+store is in use, the files `keepout.db-wal` and `keepout.db-shm` are beside
+`keepout.db`, and the latest writes may be in the `-wal` file only.
 
 So do not copy the store with `cp` while anything uses it: the copy can
 miss writes or be inconsistent. Use SQLite's online backup, which is
